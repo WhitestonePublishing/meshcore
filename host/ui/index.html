@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeshCore Node</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23163a35'/%3E%3Cg stroke='%23f0b429' stroke-width='2.4' fill='none'%3E%3Cpath d='M9 22 16 10l7 12z'/%3E%3C/g%3E%3Cg fill='%23f0b429'%3E%3Ccircle cx='9' cy='22' r='3.4'/%3E%3Ccircle cx='16' cy='10' r='3.4'/%3E%3Ccircle cx='23' cy='22' r='3.4'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f3f5f2; --panel: #e6ebe5; --card: #ffffff; --line: #cdd6ce; --text: #17211e; --soft: #55645e;
+  --brand: #17594f; --on-brand: #ffffff; --mine: #d3e8e1; --amber: #8a5a00; --bad: #a92f22; --good: #1d7a45; --hover: #dae2da;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111816; --panel: #18211e; --card: #1f2a26; --line: #33413c; --text: #e6ede9; --soft: #9db0a8;
+    --brand: #62c4b0; --on-brand: #0a211c; --mine: #1f4a41; --amber: #f0b429; --bad: #ff8d7d; --good: #6cd392; --hover: #24312c;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-columns: 290px minmax(0, 1fr); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
+.soft { color: var(--soft); }
+[hidden] { display: none !important; }
+
+aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; height: 100vh; }
+.me { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+.me h1 { font-size: 18px; margin: 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); width: 100%; background: none; border: 0; padding: 2px 0; text-align: left; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--bad); }
+.dot.up { background: var(--good); } .dot.wait { background: var(--amber); }
+.lists { flex: 1; overflow: auto; padding: 8px; }
+.sec { display: flex; justify-content: space-between; align-items: center; padding: 10px 8px 4px; font-size: 13px; font-weight: 600; color: var(--soft); }
+.sec button { border: 0; background: none; color: var(--brand); padding: 4px 6px; border-radius: 6px; font-weight: 600; }
+.sec button:hover, .row:hover { background: var(--hover); }
+.row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 8px; border-radius: 8px; }
+.row[aria-current=true] { background: var(--card); box-shadow: inset 3px 0 0 var(--brand); }
+.row .n { flex: 1; min-width: 0; }
+.row .n > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .n small { color: var(--soft); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { background: var(--brand); color: var(--on-brand); font-size: 12px; font-weight: 700; border-radius: 10px; padding: 1px 7px; }
+nav { border-top: 1px solid var(--line); padding: 8px; }
+
+main { min-width: 0; height: 100vh; display: flex; flex-direction: column; }
+.head { display: flex; gap: 12px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); min-height: 64px; }
+.head h2 { font-size: 18px; margin: 0; }
+.head .grow { flex: 1; min-width: 0; }
+.scroll { flex: 1; overflow: auto; padding: 20px; }
+.log { display: flex; flex-direction: column; gap: 4px; }
+.day { align-self: center; font-size: 12.5px; color: var(--soft); padding: 10px; }
+.msg { max-width: min(560px, 82%); align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 4px 12px 12px 12px; padding: 7px 12px; }
+.msg.out { align-self: flex-end; background: var(--mine); border-color: transparent; border-radius: 12px 4px 12px 12px; }
+.msg b { font-size: 13px; color: var(--brand); display: block; }
+.msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg footer { font-size: 12px; color: var(--soft); margin-top: 2px; }
+.msg.failed footer { color: var(--bad); }
+.compose { display: flex; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); align-items: center; }
+.compose input { flex: 1; min-width: 0; }
+.count { font-size: 12.5px; color: var(--soft); min-width: 28px; text-align: right; }
+.count.over { color: var(--bad); font-weight: 700; }
+
+input:not([type=checkbox]), select { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
+.btn { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.go { background: var(--brand); color: var(--on-brand); border-color: transparent; font-weight: 600; }
+.btn.go:hover { filter: brightness(1.08); }
+.btn.bad { color: var(--bad); }
+.btn:disabled { opacity: .5; cursor: default; }
+.page { max-width: 760px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+.card h3 { margin: 0 0 4px; font-size: 16px; }
+.card > p { margin: 0 0 14px; color: var(--soft); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+label.f { display: block; font-size: 13.5px; color: var(--soft); }
+label.f input, label.f select { margin-top: 4px; font-size: 15px; color: var(--text); }
+label.f.wide { grid-column: 1 / -1; }
+label.check { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; }
+label.check input { margin-top: 4px; accent-color: var(--brand); width: 16px; height: 16px; flex: none; }
+.acts { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+.note { border-left: 3px solid var(--amber); padding: 6px 12px; margin: 12px 0; font-size: 14px; }
+.rule { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 12px 0; }
+.rule .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 600; color: var(--soft); }
+.empty { margin: auto; max-width: 440px; text-align: center; color: var(--soft); }
+.empty h2 { color: var(--text); font-size: 20px; }
+dialog { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: min(480px, 92vw); }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog h3 { margin: 0 0 10px; }
+.keybox { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; user-select: all; max-height: 130px; overflow: auto; }
+#toast { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; max-width: 80vw; z-index: 9; }
+#back { display: none; }
+@media (max-width: 720px) {
+  body { grid-template-columns: 1fr; }
+  body.open aside { display: none; } body:not(.open) main { display: none; }
+  #back { display: inline-block; }
+}
+</style>
+</head>
+<body>
+<aside>
+  <div class="me"><h1 id="myname">…</h1><div id="links"></div></div>
+  <div class="lists">
+    <div class="sec">Kanäle <button id="addch">Hinzufügen</button></div><div id="channels"></div>
+    <div class="sec">Kontakte <button id="addct">Hinzufügen</button></div><div id="contacts"></div>
+  </div>
+  <nav>
+    <button class="row" data-page="rules">Weiterleitungen</button>
+    <button class="row" data-page="settings">Verbindungen und Einstellungen</button>
+    <button class="row" data-page="monitor">Paketmonitor</button>
+  </nav>
+</aside>
+<main id="main"></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+// Names and messages come from strangers on the air: they are only ever inserted as text.
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k in e && typeof v !== "string") e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+}
+const S = { rev: 0, msgs: new Map(), meta: null, links: [], page: null, conv: null, online: true };
+const TYPES = { 1: "Chat", 2: "Repeater", 3: "Raum", 4: "Sensor" };
+const bytes = s => new TextEncoder().encode(s).length;
+const time = t => new Date(t * 1000).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" });
+const de = (n, d = 1) => n.toLocaleString("de", { maximumFractionDigits: d });
+function ago(t) {
+  const s = Date.now() / 1000 - t;
+  if (!t) return "noch nie gehört";
+  return s < 90 ? "gerade eben" : s < 5400 ? "vor " + Math.round(s / 60) + " Min." : s < 129600 ? "vor " + Math.round(s / 3600) + " Std." : "vor " + Math.round(s / 86400) + " Tagen";
+}
+let toastTimer;
+function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => e.hidden = true, 5000); }
+async function api(path, body) {
+  let r;
+  try { r = await fetch("/api/" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}); }
+  catch { throw new Error("Das Programm läuft nicht mehr. Bitte MeshCore Node neu starten."); }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "Fehler");
+  return j;
+}
+const act = f => async ev => { ev?.preventDefault?.(); try { await f(ev); await poll(); } catch (e) { toast(e.message); } };
+
+function name(conv) { return [...S.meta.channels, ...S.meta.contacts].find(c => c.conv === conv)?.name; }
+function unread(conv) { const r = S.meta.read[conv] || 0; let n = 0; for (const m of S.msgs.values()) if (m.conv === conv && !m.out && m.id > r) n++; return n; }
+
+let polling = null;
+function poll() { return polling ||= doPoll().finally(() => polling = null); }
+async function doPoll() {
+  let u;
+  try { u = await api("updates?since=" + S.rev); }
+  catch (e) { if (S.online) { S.online = false; drawSide(); toast(e.message); } return; }
+  if (u.rev < S.rev) { S.rev = 0; S.msgs.clear(); return doPoll(); }   // program was restarted
+  const first = !S.meta;
+  S.online = true; S.rev = u.rev; S.links = u.links;
+  for (const m of u.messages) S.msgs.set(m.id, m);
+  if (u.meta) S.meta = u.meta;
+  if (S.conv && !name(S.conv)) { S.conv = null; S.page = null; drawMain(); }
+  if (first) { drawMain(); }
+  else if (S.page === "chat" && u.messages.some(m => m.conv === S.conv)) drawLog();
+  else if (S.page === "rules" && u.meta) drawRules();
+  if (S.page === "settings") drawLinkStatus();
+  if (S.page === "monitor") drawMonitor();
+  if (S.page === "chat" && !document.hidden) markRead();
+  drawSide();
+}
+function markRead() {
+  let last = 0;
+  for (const m of S.msgs.values()) if (m.conv === S.conv && !m.out && m.id > last) last = m.id;
+  if (last > (S.meta.read[S.conv] || 0)) { S.meta.read[S.conv] = last; api("read", { conv: S.conv, id: last }).catch(() => {}); }
+}
+
+function linkText(l) {
+  const n = l.type === "lan" ? "Lokales Netzwerk" : "LoRa-Funk";
+  return l.up ? n + (l.type === "kiss" ? " verbunden" : "") : l.connecting ? n + ": verbinde …" : n + ": getrennt";
+}
+function drawSide() {
+  $("#myname").textContent = S.meta?.settings.name || "…";
+  $("#links").replaceChildren(...(!S.online ? [h("div", { class: "link" }, h("span", { class: "dot" }), "Programm nicht erreichbar")]
+    : S.links.length ? S.links.map(l => h("button", { class: "link", title: l.error || l.detail, onclick: () => go("settings") }, h("span", { class: "dot" + (l.up ? " up" : l.connecting ? " wait" : "") }), linkText(l)))
+    : [h("button", { class: "link", onclick: () => go("settings") }, h("span", { class: "dot" }), "Keine Verbindung eingerichtet")]));
+  if (!S.meta) return;
+  const last = {};
+  for (const m of S.msgs.values()) last[m.conv] = m;
+  const row = (c, sub) => { const n = unread(c.conv); return h("button", { class: "row", "aria-current": String(S.page === "chat" && S.conv === c.conv), onclick: () => go("chat", c.conv) },
+    h("span", { class: "n" }, h("div", {}, c.name), h("small", {}, sub)), n > 0 && h("span", { class: "badge" }, String(n))); };
+  const prev = c => last[c.conv] ? (last[c.conv].out ? "Du: " : "") + last[c.conv].text : null;
+  $("#channels").replaceChildren(...S.meta.channels.map(c => row(c, prev(c) || "Noch keine Nachrichten")));
+  const cs = [...S.meta.contacts].sort((a, b) => (last[b.conv]?.time || 0) - (last[a.conv]?.time || 0) || b.last_heard - a.last_heard);
+  $("#contacts").replaceChildren(...(cs.length ? cs.map(c => row(c, prev(c) || (TYPES[c.type] || "Gerät") + ", " + ago(c.last_heard)))
+    : [h("p", { class: "soft", style: "padding:0 8px;margin:4px 0;font-size:13.5px" }, "Kontakte erscheinen hier, sobald sich ein Gerät in Reichweite ankündigt.")]));
+  document.querySelectorAll("nav .row").forEach(b => b.setAttribute("aria-current", String(b.dataset.page === S.page)));
+}
+function go(page, conv) { S.page = page; S.conv = conv || null; document.body.classList.add("open"); drawMain(); if (page === "chat") markRead(); drawSide(); }
+const back = () => h("button", { class: "btn", id: "back", onclick: () => document.body.classList.remove("open") }, "Zurück");
+const head = (title, sub, ...btns) => h("div", { class: "head" }, back(), h("div", { class: "grow" }, h("h2", {}, title), sub && h("div", { class: "soft" }, sub)), ...btns);
+
+function drawMain() {
+  if (!S.meta) return;
+  const m = $("#main");
+  if (S.page === "chat") return drawChat(m);
+  if (S.page === "rules") { m.replaceChildren(head("Weiterleitungen", "Empfangene Nachrichten automatisch weitergeben"), h("div", { class: "scroll" }, h("div", { class: "page", id: "rules" }))); return drawRules(); }
+  if (S.page === "settings") return drawSettings(m);
+  if (S.page === "monitor") { m.replaceChildren(head("Paketmonitor", "Die letzten 200 Pakete auf allen Verbindungen"), h("div", { class: "scroll", id: "mon" })); return drawMonitor(); }
+  m.replaceChildren(h("div", { class: "empty" }, h("h2", {}, "Bereit zum Funken"),
+    h("p", {}, "Kündige dich an, damit andere MeshCore-Geräte dich als Kontakt sehen. Danach kannst du links einen Kanal oder Kontakt auswählen."),
+    h("div", { class: "acts", style: "justify-content:center" }, h("button", { class: "btn go", onclick: advert }, "Im Netz ankündigen"), h("button", { class: "btn", onclick: () => go("settings") }, "Funkgerät verbinden"))));
+}
+const advert = act(async () => { await api("advert", { flood: true }); toast("Ankündigung gesendet"); });
+
+function drawChat(root) {
+  const conv = S.conv, isCh = conv.startsWith("ch:");
+  const c = [...S.meta.channels, ...S.meta.contacts].find(x => x.conv === conv);
+  const max = 160 - (isCh ? bytes(S.meta.settings.name) + 2 : 0);
+  const mute = c.type === 2 || c.type === 4;
+  const inp = h("input", { placeholder: "Nachricht an " + c.name, "aria-label": "Nachricht", autocomplete: "off" });
+  const cnt = h("span", { class: "count" }, String(max)), btn = h("button", { class: "btn go", disabled: true }, "Senden");
+  inp.oninput = () => { const left = max - bytes(inp.value.trim()); cnt.textContent = left; cnt.classList.toggle("over", left < 0); btn.disabled = left < 0 || !inp.value.trim(); };
+  const sub = isCh ? (c.name.startsWith("#") || c.name === "Public" ? "Offener Kanal: Alle mit diesem Kanal können mitlesen" : "Kanal mit eigenem Schlüssel")
+    : (TYPES[c.type] || "Gerät") + ", zuletzt gehört " + ago(c.last_heard) + (c.hops === null ? "" : c.hops ? ", Weg über " + c.hops + (c.hops === 1 ? " Station" : " Stationen") : ", direkt erreichbar");
+  root.replaceChildren(head(c.name, sub, h("button", { class: "btn", onclick: () => isCh ? channelDialog(c) : contactDialog(c) }, "Details")),
+    h("div", { class: "scroll" }, h("div", { class: "log", id: "log" })),
+    mute ? h("div", { class: "compose soft" }, "Dieses Gerät nimmt keine Nachrichten an.")
+      : h("form", { class: "compose", onsubmit: act(async () => { const t = inp.value.trim(); if (btn.disabled) return; btn.disabled = true; try { await api("send", { to: conv, text: t }); inp.value = ""; } finally { inp.oninput(); } }) }, inp, cnt, btn));
+  drawLog(true);
+  if (innerWidth > 720) inp.focus();
+}
+function drawLog(jump) {
+  const log = $("#log"); if (!log) return;
+  const sc = log.parentElement, end = jump || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
+  const isCh = S.conv.startsWith("ch:"), out = []; let day = "";
+  const ST = { sending: "wird gesendet …", sent: "gesendet", delivered: "zugestellt", failed: "nicht zugestellt" };
+  for (const m of [...S.msgs.values()].filter(m => m.conv === S.conv).sort((a, b) => a.id - b.id).slice(-500)) {
+    const d = new Date(m.time * 1000).toLocaleDateString("de", { weekday: "long", day: "numeric", month: "long" });
+    if (d !== day) out.push(h("div", { class: "day" }, day = d));
+    const info = m.out ? [ST[m.status]] : [m.link, m.hops > 0 && "über " + m.hops + (m.hops === 1 ? " Station" : " Stationen"), m.snr !== undefined && "SNR " + de(m.snr) + " dB", m.rssi !== undefined && de(m.rssi, 0) + " dBm"];
+    out.push(h("div", { class: "msg" + (m.out ? " out" : "") + (m.status === "failed" ? " failed" : "") }, isCh && !m.out && h("b", {}, m.sender || "Unbekannt"), h("p", {}, m.text), h("footer", {}, [time(m.time), ...info].filter(Boolean).join(" · "))));
+  }
+  log.replaceChildren(...(out.length ? out : [h("div", { class: "day" }, "Noch keine Nachrichten")]));
+  if (end) sc.scrollTop = sc.scrollHeight;
+}
+
+function dialog(title, ...kids) { const d = $("#dlg"); d.replaceChildren(h("h3", {}, title), ...kids); if (!d.open) d.showModal(); return d; }
+const close = () => $("#dlg").close();
+const cancel = (t = "Schließen") => h("button", { class: "btn", type: "button", onclick: close }, t);
+const copyBtn = text => h("button", { class: "btn", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(text); toast("Kopiert"); } catch { toast("Kopieren nicht möglich, bitte den Text markieren"); } } }, "Kopieren");
+function confirmBtn(label, sure, f) { let armed = false; const b = h("button", { class: "btn bad", type: "button", onclick: e => { if (!armed) { armed = true; b.textContent = sure; return; } act(f)(e); } }, label); return b; }
+
+function channelDialog(c) {
+  dialog(c.name, h("p", { class: "soft" }, "Wer diesen Schlüssel hat, kann alle Nachrichten im Kanal lesen und schreiben."), h("div", { class: "keybox mono" }, c.key),
+    h("div", { class: "acts" }, copyBtn(c.key), confirmBtn("Kanal entfernen", "Wirklich entfernen?", async () => { await api("channels/remove", { conv: c.conv }); close(); }), cancel()));
+}
+function contactDialog(c) {
+  dialog(c.name, h("p", { class: "soft" }, "Öffentlicher Schlüssel"), h("div", { class: "keybox mono" }, c.conv.slice(2)),
+    h("p", { class: "soft" }, "Kommt nichts an, kannst du den gelernten Weg verwerfen. Die nächste Nachricht sucht dann einen neuen."),
+    h("div", { class: "acts" }, h("button", { class: "btn", onclick: act(async () => { await api("contacts/reset-path", { conv: c.conv }); toast("Weg verworfen"); close(); }) }, "Weg verwerfen"),
+      confirmBtn("Kontakt entfernen", "Wirklich entfernen?", async () => { await api("contacts/remove", { conv: c.conv }); close(); }), cancel()));
+}
+$("#addch").onclick = () => {
+  const n = h("input", { maxlength: "31", required: true, placeholder: "z. B. Familie oder #hamburg" }), k = h("input", { class: "mono", placeholder: "leer lassen für einen neuen Kanal" });
+  dialog("Kanal hinzufügen", h("form", { onsubmit: act(async () => { const r = await api("channels", { name: n.value, key: k.value }); await poll(); close(); go("chat", r.conv); }) },
+    h("div", { class: "grid" }, h("label", { class: "f wide" }, "Name", n), h("label", { class: "f wide" }, "Schlüssel, wenn du einem bestehenden Kanal beitrittst", k)),
+    h("p", { class: "soft" }, "Namen mit # sind offene Kanäle: Jeder kann mit demselben Namen beitreten."), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))));
+};
+$("#addct").onclick = act(async () => {
+  const { card } = await api("card"), i = h("input", { class: "mono", placeholder: "meshcore://…", required: true });
+  dialog("Kontakt hinzufügen", h("form", { onsubmit: act(async () => { await api("contacts/import", { card: i.value }); close(); toast("Kontakt hinzugefügt"); }) },
+    h("label", { class: "f" }, "Kontakt-Link der anderen Person", i), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))),
+    h("p", { class: "soft", style: "margin-top:20px" }, "Dein eigener Kontakt-Link zum Weitergeben"), h("div", { class: "keybox mono" }, card), h("div", { class: "acts" }, copyBtn(card)));
+});
+
+const srcName = s => ({ any: "Alle Nachrichten", contacts: "Alle Direktnachrichten", channels: "Alle Kanäle" })[s] || name(s) || "Entfernter Eintrag";
+function drawRules() {
+  const box = $("#rules"); if (!box) return;
+  const rows = S.meta.rules.map(r => h("div", { class: "rule" },
+    h("input", { type: "checkbox", checked: r.enabled, "aria-label": "Aktiv", onchange: act(async e => { await api("rules", { ...r, enabled: e.target.checked }); }) }),
+    h("div", { class: "n" }, h("div", {}, srcName(r.source) + " → " + (r.action === "webhook" ? r.target : name(r.target) || "Entfernter Eintrag")),
+      h("small", { class: "soft" }, [r.contains && "nur mit „" + r.contains + "“", r.state.error ? "Letzter Versuch: " + r.state.error : r.state.last ? r.state.ok + " weitergeleitet, zuletzt " + ago(r.state.last) : "Noch nichts weitergeleitet"].filter(Boolean).join(" · "))),
+    h("button", { class: "btn", onclick: () => ruleDialog(r) }, "Bearbeiten")));
+  box.replaceChildren(h("div", { class: "card" }, h("h3", {}, "Regeln"), h("p", {}, "Jede Regel nimmt passende Nachrichten und gibt sie an einen Kanal, einen Kontakt oder eine Webadresse weiter."),
+    rows, h("div", { class: "acts" }, h("button", { class: "btn go", onclick: () => ruleDialog() }, "Neue Regel"))),
+    h("div", { class: "card" }, h("h3", {}, "Aus anderen Programmen senden"), h("p", {}, "Skripte auf diesem PC können Nachrichten ins Netz geben, zum Beispiel mit PowerShell:"),
+      h("div", { class: "keybox mono" }, `Invoke-RestMethod ${location.origin}/api/send -Method Post -ContentType "application/json; charset=utf-8" -Body '{"to":"Public","text":"Hallo"}'`)));
+}
+function ruleDialog(r = { enabled: true, source: "contacts", contains: "", action: "mesh", target: "", format: "json" }) {
+  const opt = (v, t, sel) => h("option", { value: v, selected: v === sel }, t);
+  const all = sel => [h("optgroup", { label: "Kanäle" }, S.meta.channels.map(c => opt(c.conv, c.name, sel))), h("optgroup", { label: "Kontakte" }, S.meta.contacts.filter(c => c.type !== 2 && c.type !== 4).map(c => opt(c.conv, c.name, sel)))];
+  const src = h("select", {}, opt("any", "Alle Nachrichten", r.source), opt("contacts", "Alle Direktnachrichten", r.source), opt("channels", "Alle Kanäle", r.source), all(r.source));
+  const has = h("input", { value: r.contains, placeholder: "optional" });
+  const actn = h("select", {}, opt("mesh", "Kanal oder Kontakt", r.action), opt("webhook", "Webadresse (Webhook)", r.action));
+  const conv = h("select", {}, all(r.target)), url = h("input", { type: "url", placeholder: "https://…", value: r.action === "webhook" ? r.target : "" });
+  const fmt = h("select", {}, opt("json", "JSON mit allen Angaben", r.format), opt("text", "Nur Text", r.format));
+  const a = h("div", {}, h("label", { class: "f" }, "Ziel", conv), h("div", { class: "note" }, "Der ursprüngliche Text wird für alle Empfänger des Ziels lesbar. Höchstens 6 Nachrichten pro Minute, damit der Funkkanal frei bleibt."));
+  const b = h("div", {}, h("div", { class: "grid" }, h("label", { class: "f wide" }, "Adresse", url), h("label", { class: "f wide" }, "Format", fmt)), h("div", { class: "note" }, "Die Nachrichten verlassen damit das verschlüsselte Funknetz und gehen im Klartext an diesen Dienst."));
+  const sw = () => { a.hidden = actn.value !== "mesh"; b.hidden = !a.hidden; }; actn.onchange = sw; sw();
+  dialog(r.id ? "Regel bearbeiten" : "Neue Regel", h("form", { onsubmit: act(async () => { await api("rules", { id: r.id || "", enabled: r.enabled, source: src.value, contains: has.value, action: actn.value, target: actn.value === "mesh" ? conv.value : url.value, format: fmt.value }); close(); }) },
+    h("div", { class: "grid" }, h("label", { class: "f wide" }, "Quelle", src), h("label", { class: "f wide" }, "Nur wenn die Nachricht diesen Text enthält", has), h("label", { class: "f wide" }, "Weiterleiten an", actn)), h("div", { style: "margin-top:12px" }, a, b),
+    h("div", { class: "acts" }, h("button", { class: "btn go" }, "Speichern"), r.id && confirmBtn("Löschen", "Wirklich löschen?", async () => { await api("rules/remove", { id: r.id }); close(); }), cancel("Abbrechen"))));
+}
+
+async function drawSettings(root) {
+  const s = S.meta.settings, L = s.lora, N = s.lan;
+  const num = (v, min, max, step = 1) => h("input", { type: "number", value: String(v), min: String(min), max: String(max), step: String(step), required: true });
+  const F = { name: h("input", { value: s.name, required: true }), adv: num(s.advert_hours, 0, 168), lora: h("input", { type: "checkbox", checked: L.enabled }), port: h("select", {}),
+    freq: num(L.freq_mhz, 150, 960, 0.001), bw: num(L.bw_khz, 7.8, 500, "any"), sf: num(L.sf, 5, 12), cr: num(L.cr, 5, 8), tx: num(L.tx_dbm, 0, 22), duty: num(L.duty_percent, 0.1, 100, 0.1),
+    lan: h("input", { type: "checkbox", checked: N.enabled }), lport: num(N.port, 1024, 65535), peers: h("input", { value: N.peers.join(", "), placeholder: "z. B. 10.8.0.2, buero.example:47360" }),
+    rep: h("input", { type: "checkbox", checked: s.repeat }), hops: num(s.max_hops, 1, 63) };
+  const ports = async () => {
+    const cur = F.port.value || L.port, list = await api("ports");
+    if (cur && !list.some(p => p.port === cur)) list.push({ port: cur, label: cur + " (nicht angeschlossen)" });
+    const pick = cur || list.find(p => p.seeed)?.port;
+    F.port.replaceChildren(h("option", { value: "" }, list.length ? "Bitte auswählen" : "Kein Gerät gefunden"), ...list.map(p => h("option", { value: p.port, selected: p.port === pick }, p.label + (p.seeed ? " – Seeed" : ""))));
+  };
+  const check = (i, t, sub) => h("label", { class: "check" }, i, h("span", {}, t, sub && h("div", { class: "soft" }, sub)));
+  const save = act(async () => {
+    await api("settings", { name: F.name.value, advert_hours: +F.adv.value, repeat: F.rep.checked, max_hops: +F.hops.value,
+      lora: { enabled: F.lora.checked, port: F.port.value, freq_mhz: +F.freq.value, bw_khz: +F.bw.value, sf: +F.sf.value, cr: +F.cr.value, tx_dbm: +F.tx.value, duty_percent: +F.duty.value },
+      lan: { enabled: F.lan.checked, port: +F.lport.value, peers: F.peers.value.split(",").map(x => x.trim()).filter(Boolean) } });
+    toast("Gespeichert");
+  });
+  const f = (t, i, wide) => h("label", { class: "f" + (wide ? " wide" : "") }, t, i);
+  root.replaceChildren(head("Verbindungen und Einstellungen"), h("div", { class: "scroll" }, h("form", { class: "page", onsubmit: save },
+    h("div", { class: "card" }, h("h3", {}, "Dieser Knoten"), h("p", {}, "Unter diesem Namen sehen dich andere im Netz."), h("div", { class: "grid" }, f("Name", F.name), f("Automatisch ankündigen alle … Stunden (0 = nie)", F.adv)),
+      h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: advert }, "Jetzt ankündigen"))),
+    h("div", { class: "card" }, h("h3", {}, "LoRa-Funk"), h("p", {}, "Über ein Gerät mit MeshCore-KISS-Modem-Firmware am USB-Anschluss, zum Beispiel den Wio Tracker L1."), h("div", { id: "st-kiss" }),
+      check(F.lora, "Funkmodem verwenden"), h("div", { class: "grid" }, f("Anschluss", F.port, true), f("Frequenz (MHz)", F.freq), f("Bandbreite (kHz)", F.bw), f("Spreizfaktor (SF)", F.sf), f("Coderate (5 bis 8)", F.cr), f("Sendeleistung (dBm)", F.tx), f("Höchste Sendezeit (%)", F.duty)),
+      h("div", { class: "note" }, "Alle Geräte im Netz brauchen dieselbe Frequenz, Bandbreite und denselben Spreizfaktor. Voreingestellt sind 869,618 MHz, 62,5 kHz, SF8 und 10 % Sendezeit für das europäische 869-MHz-Band."),
+      h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: act(ports) }, "Anschlüsse neu suchen"))),
+    h("div", { class: "card" }, h("h3", {}, "Netzwerk"), h("p", {}, "Verbindet mehrere MeshCore Nodes ohne Funk."), h("div", { id: "st-lan" }), check(F.lan, "Im lokalen Netzwerk verbinden", "Nodes im selben Netzwerk finden sich von selbst."),
+      h("div", { class: "grid" }, f("UDP-Port", F.lport), f("Feste Gegenstellen, zum Beispiel über VPN", F.peers, true))),
+    h("div", { class: "card" }, h("h3", {}, "Pakete anderer weitergeben"), check(F.rep, "Als Repeater arbeiten", "Gibt fremde Pakete auf allen Verbindungen weiter und schlägt so die Brücke zwischen LoRa und Netzwerk. Belegt zusätzliche Sendezeit."), h("div", { class: "grid" }, f("Höchstens so viele Stationen", F.hops))),
+    h("div", { class: "acts" }, h("button", { class: "btn go" }, "Speichern")))));
+  drawLinkStatus();
+  await ports().catch(e => toast(e.message));
+}
+function drawLinkStatus() {
+  for (const t of ["kiss", "lan"]) {
+    const box = $("#st-" + t), l = S.links.find(x => x.type === t); if (!box) continue;
+    box.replaceChildren(...(l ? [h("div", { class: "link" }, h("span", { class: "dot" + (l.up ? " up" : l.connecting ? " wait" : "") }),
+      l.error || [l.connecting ? "Verbinde mit " + l.detail : l.detail, l.received + " empfangen", l.sent + " gesendet", l.battery_mv && "Akku " + de(l.battery_mv / 1000, 2) + " V", l.noise && "Grundrauschen " + l.noise + " dBm"].filter(Boolean).join(" · "))] : []));
+  }
+}
+async function drawMonitor() {
+  let p; try { p = await api("packets"); } catch { return; }
+  const box = $("#mon"); if (!box) return;
+  const D = { rx: "Empfangen", tx: "Gesendet", fail: "Fehler" };
+  box.replaceChildren(h("p", { class: "soft", style: "margin-top:0" }, `${p.received} empfangen, ${p.sent} gesendet, ${de(p.tx_air_ms / 1000)} s Sendezeit, noch ${de(p.tx_budget_ms / 1000, 0)} s verfügbar`),
+    h("table", { class: "mono" }, h("tr", {}, ["Zeit", "Richtung", "Verbindung", "Typ", "Weg", "Stationen", "Byte", "SNR", "RSSI"].map(x => h("th", {}, x))),
+      p.packets.map(k => h("tr", {}, [new Date(k.time * 1000).toLocaleTimeString("de"), D[k.dir], k.link || "–", k.type, k.route, k.hops, k.len, k.snr ?? "–", k.rssi ?? "–"].map(x => h("td", {}, String(x)))))));
+}
+document.querySelectorAll("nav .row").forEach(b => b.onclick = () => go(b.dataset.page));
+$("#dlg").addEventListener("click", e => { if (e.target === e.currentTarget) close(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+setInterval(() => { if (!document.hidden || Date.now() % 5000 < 1000) poll(); }, 1000);
+poll();
+</script>
+</body>
+</html>

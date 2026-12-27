@@ -1,0 +1,105 @@
+# MeshCore Node für Windows
+
+MeshCore Node macht den PC zu einem vollwertigen MeshCore-Teilnehmer. Der Original-Kern aus `../src` läuft unverändert
+im Programm. Statt eines Funkchips nutzt er austauschbare Verbindungen:
+
+- **Netzwerk:** Nodes im selben LAN finden sich per UDP-Multicast. Feste Gegenstellen sind zum Beispiel über VPN möglich.
+- **LoRa:** Ein Gerät mit KISS-Modem-Firmware am USB-Anschluss, etwa der Seeed Wio Tracker L1 (Pro).
+
+Dazu kommen eine Oberfläche für Kanäle, Kontakte und Direktnachrichten, Weiterleitungen und ein Paketmonitor.
+
+## Starten
+
+`meshcore-node.exe` starten. Die Oberfläche öffnet sich unter <http://127.0.0.1:8095/>. Das Konsolenfenster muss offen
+bleiben; wird es geschlossen, endet das Programm.
+
+| Option | Bedeutung |
+|---|---|
+| `--port 8095` | Port der Oberfläche |
+| `--data ORDNER` | Datenordner, Standard ist `%APPDATA%\MeshCore Node` |
+| `--no-browser` | Oberfläche nicht automatisch öffnen |
+
+Ein zweiter Node auf demselben PC braucht einen eigenen Port und einen eigenen Datenordner:
+`meshcore-node.exe --port 8096 --data C:\Temp\node2`
+
+Im Datenordner liegt `identity.json` mit dem **privaten Schlüssel** des Knotens. Diese Datei sichern und nie weitergeben.
+Schlüssel und Nachrichtenverlauf sind dort nicht verschlüsselt.
+
+## Wio Tracker L1 als Funkmodem
+
+Die Modem-Firmware ersetzt die bisherige Firmware. Das Gerät arbeitet danach nur noch als Modem für den PC, nicht mehr
+mit der Handy-App. Vorher Kontakte, Kanäle und Identität in der App sichern.
+
+1. Firmware bauen: `pio run -e WioTrackerL1_kiss_modem -t create_uf2`, oder die `.uf2` aus dem GitHub-Workflow „PC Node“ laden.
+2. Antenne anschließen. Nie ohne Antenne senden.
+3. Reset zweimal kurz hintereinander drücken. Ein USB-Laufwerk erscheint.
+4. Die `.uf2`-Datei auf das Laufwerk kopieren. Das Gerät startet neu.
+5. In der Oberfläche unter „Verbindungen und Einstellungen“ den Anschluss wählen und „Funkmodem verwenden“ einschalten.
+
+Zurück zur normalen Firmware geht es über <https://meshcore.io/flasher>.
+
+Voreingestellt sind 869,618 MHz, 62,5 kHz, SF8, CR8, 22 dBm und höchstens 10 % Sendezeit. Alle Geräte im Netz brauchen
+dieselben Funkeinstellungen. Für die Einhaltung der örtlichen Funkregeln ist der Betreiber verantwortlich.
+
+## Weiterleitungen
+
+Eine Regel hat eine Quelle, optional einen Textfilter und ein Ziel:
+
+- **Kanal oder Kontakt:** Der Text wird mit `↪ Absender:` gekennzeichnet. Gekennzeichnete Nachrichten werden nicht erneut
+  ins Netz weitergeleitet, so entstehen keine Schleifen. Das Limit liegt bei 6 Nachrichten pro Minute und Regel.
+- **Webhook:** HTTP-POST als JSON oder als reiner Text, mit bis zu drei Versuchen.
+
+```json
+{"event":"message","type":"contact","conversation":"c:…","conversation_name":"Anna","sender":"Anna",
+ "text":"Hallo","time":1798412345,"hops":0,"link":"LoRa"}
+```
+
+Unabhängig davon gibt „Als Repeater arbeiten“ fremde Pakete unverändert weiter und verbindet so LoRa und Netzwerk.
+
+## Lokale Schnittstelle
+
+Programme auf demselben PC können Nachrichten senden. Der Server ist nur über `127.0.0.1` erreichbar und verlangt `application/json`.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8095/api/send -Method Post -ContentType "application/json; charset=utf-8" -Body '{"to":"Public","text":"Hallo"}'
+```
+
+`to` ist ein eindeutiger Name oder die Kennung aus `GET /api/updates?since=0` (`c:…` für Kontakte, `ch:…` für Kanäle).
+
+## Bauen
+
+Unter Windows mit CMake und MinGW-w64 (zum Beispiel aus [MSYS2](https://www.msys2.org) oder [WinLibs](https://winlibs.com)):
+
+```
+cmake -S host -B build -G "MinGW Makefiles"
+cmake --build build --parallel
+```
+
+Unter Linux für Windows: `cmake -S host -B build -DCMAKE_TOOLCHAIN_FILE=$PWD/host/cmake/mingw-w64.cmake`
+
+Tests: `python host/tests/integration.py build/meshcore-node.exe` startet zwei Nodes und prüft sie gegeneinander.
+Unter Linux läuft derselbe Test auch über zwei simulierte Funkmodems (`-DMESHCORE_TESTS=ON`), die den echten Firmware-Code benutzen.
+
+## Aufbau
+
+| Pfad | Inhalt |
+|---|---|
+| `shim/` | Minimaler Arduino-Ersatz für den PC |
+| `src/HostRadio.cpp`, `LanLink.cpp`, `KissLink.cpp` | Verbindungen. Eine neue Verbindungsart erbt von `Link` in `Radio.h` |
+| `src/HostMesh.*` | Anbindung an `BaseChatMesh` |
+| `src/Node.*` | Einstellungen, Verlauf, Weiterleitungen, Schnittstelle |
+| `ui/index.html` | Oberfläche, wird in die `.exe` eingebettet |
+
+## Updates aus dem Original übernehmen
+
+```
+git remote add upstream https://github.com/meshcore-dev/MeshCore.git
+git fetch upstream
+git merge upstream/main
+```
+
+Eigene Änderungen möglichst in `host/` halten, dann bleiben Konflikte selten.
+
+## Noch nicht enthalten
+
+Anmeldung an Raum-Servern, Fernverwaltung von Repeatern, Telemetrie und Karte.

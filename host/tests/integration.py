@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""End-to-end test: python3 integration.py <meshcore-node command> [--kiss PORT_A PORT_B]
+
+Starts two nodes with fresh data directories and lets them talk to each other,
+over the LAN link or over two KISS modems.
+"""
+import http.client, http.server, json, os, shlex, subprocess, sys, tempfile, threading, time
+
+args = sys.argv[1:]
+kiss = None
+if "--kiss" in args:
+    i = args.index("--kiss"); kiss = args[i + 1:i + 3]; del args[i:i + 3]
+CMD = shlex.split(args[0], posix=os.name != "nt")
+WAIT = 40
+hooks = []
+
+
+class Hook(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        hooks.append((self.path, self.headers["Content-Type"], self.rfile.read(int(self.headers["Content-Length"])).decode()))
+        self.send_response(200); self.send_header("Content-Length", "0"); self.end_headers()
+    def log_message(self, *a): pass
+
+
+class Node:
+    def __init__(self, port, dir):
+        self.port, self.dir = port, dir
+        self.start()
+    def start(self):
+        self.p = subprocess.Popen(CMD + ["--no-browser", "--port", str(self.port), "--data", self.dir], stdout=subprocess.DEVNULL)
+        until(lambda: self.alive(), "node starts")
+    def alive(self):
+        try: return self.get("/api/card")["card"]
+        except OSError: return False
+    def raw(self, method, path, body=None, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        c.request(method, path, body, headers or {})
+        r = c.getresponse()
+        return r.status, r.read().decode()
+    def get(self, path): return json.loads(self.raw("GET", path)[1])
+    def post(self, path, ok=True, **body):
+        s, t = self.raw("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+        assert (s == 200) == ok, (path, s, t)
+        return json.loads(t)
+    def up(self): return self.get("/api/updates?since=0")
+    def contact(self, name): return next((c["conv"] for c in self.up()["meta"]["contacts"] if c["name"] == name), None)
+    def msg(self, text, **kw): return next((m for m in self.up()["messages"] if m["text"] == text and all(m[k] == v for k, v in kw.items())), None)
+
+
+def until(f, what, t=WAIT):
+    end = time.time() + t
+    while time.time() < end:
+        r = f()
+        if r: print("ok  ", what, flush=True); return r
+        time.sleep(0.2)
+    raise SystemExit("FAILED: " + what)
+
+
+def check(c, what):
+    if not c: raise SystemExit("FAILED: " + what)
+    print("ok  ", what, flush=True)
+
+
+hook = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hook)
+threading.Thread(target=hook.serve_forever, daemon=True).start()
+tmp = tempfile.mkdtemp()
+a, b = Node(18101, os.path.join(tmp, "a")), Node(18102, os.path.join(tmp, "b"))
+try:
+    for n, name, port in ((a, "Anna", kiss and kiss[0]), (b, "Jürgen", kiss and kiss[1])):
+        n.post("/api/settings", name=name, lan={"enabled": not kiss, "port": 47999}, lora={"enabled": bool(kiss), "port": port or ""})
+        until(lambda: any(l["up"] for l in n.up()["links"]), name + " link up")
+    if kiss: until(lambda: "Wio" in a.up()["links"][0]["detail"], "modem reports its name")
+
+    a.post("/api/advert"); b.post("/api/advert")
+    ja = until(lambda: a.contact("Jürgen"), "Anna discovers Jürgen")
+    ab = until(lambda: b.contact("Anna"), "Jürgen discovers Anna")
+
+    a.post("/api/send", to=ja, text="Hallo Jürgen, grüß dich! 👋")
+    m = until(lambda: b.msg("Hallo Jürgen, grüß dich! 👋"), "direct message arrives")
+    check(m["sender"] == "Anna" and m["conv"] == ab, "sender is right")
+    if kiss: check(m["snr"] == 6.25 and m["rssi"] == -87 and m["link"] == "LoRa", "signal values are reported")
+    until(lambda: a.msg("Hallo Jürgen, grüß dich! 👋", status="delivered"), "delivery receipt")
+    b.post("/api/send", to="Anna", text="Antwort über den Rückweg")
+    until(lambda: a.msg("Antwort über den Rückweg"), "reply addressed by name")
+    until(lambda: b.msg("Antwort über den Rückweg", status="delivered"), "receipt over learned path")
+
+    a.post("/api/send", to="Public", text="An alle")
+    m = until(lambda: b.msg("An alle"), "public channel")
+    check(m["sender"] == "Anna", "channel sender")
+    key = a.post("/api/channels", name="Privat")["conv"]
+    secret = next(c["key"] for c in a.up()["meta"]["channels"] if c["conv"] == key)
+    a.post("/api/send", to=key, text="noch geheim")
+    time.sleep(3)
+    check(not b.msg("noch geheim"), "private channel is unreadable without key")
+    check(b.post("/api/channels", name="Privat", key=secret)["conv"] == key, "shared key gives same channel")
+    a.post("/api/channels", name="#test")
+    check(any(c["key"] == "9cd8fcf22a47333b591d96a2b848b73f" for c in a.up()["meta"]["channels"]), "hashtag key matches MeshCore docs")
+
+    url = "http://127.0.0.1:%d/hook" % hook.server_address[1]
+    b.post("/api/rules", source="any", action="webhook", target=url)
+    b.post("/api/rules", source="contacts", contains="ALARM", action="mesh", target=key)
+    # A rule in the opposite direction must not cause a loop.
+    a.post("/api/rules", source="channels", action="mesh", target=ja)
+    a.post("/api/send", to=ja, text="ALARM Keller")
+    until(lambda: a.msg("↪ Anna: ALARM Keller", out=False, conv=key), "message forwarded into channel")
+    h = until(lambda: next((x for x in hooks if "ALARM" in x[2]), None), "webhook called")
+    j = json.loads(h[2])
+    check(j["sender"] == "Anna" and j["text"] == "ALARM Keller" and j["type"] == "contact", "webhook content")
+    time.sleep(4)
+    check(sum("ALARM" in m["text"] for m in a.up()["messages"]) == 2, "no forwarding loop")
+
+    c = a.get("/api/card")["card"]
+    b.post("/api/contacts/remove", conv=ab)
+    check(not b.contact("Anna"), "contact removed")
+    b.post("/api/contacts/import", card=c)
+    check(b.contact("Anna"), "contact imported from link")
+    bad = c[:60] + ("0" if c[60] != "0" else "1") + c[61:]
+    b.post("/api/contacts/remove", conv=ab)
+    b.post("/api/contacts/import", ok=False, card=bad)
+    check(not b.contact("Anna"), "manipulated contact link is rejected")
+
+    a.post("/api/send", ok=False, to=ja, text="x" * 161)
+    a.post("/api/send", ok=False, to=ja, text="")
+    a.post("/api/rules", ok=False, source="any", action="webhook", target="file:///etc/passwd")
+    check(a.raw("POST", "/api/advert", "{}", {"Content-Type": "text/plain"})[0] == 403, "cross-site post refused")
+    check(a.raw("GET", "/api/updates?since=0", headers={"Host": "evil.example"})[0] == 403, "foreign host name refused")
+    check("private" not in json.dumps(a.up()).lower().replace("privat\"", ""), "private key not exposed")
+
+    b.p.terminate(); b.p.wait()
+    a.post("/api/contacts/reset-path", conv=ja)
+    a.post("/api/send", to=ja, text="niemand da")
+    until(lambda: a.msg("niemand da", status="failed"), "undelivered message is marked", 90)
+    pub = a.up()["meta"]["public_key"]
+    time.sleep(5.5)
+    a.p.terminate(); a.p.wait(); time.sleep(1); a.start()
+    u = a.up()
+    check(u["meta"]["public_key"] == pub and a.contact("Jürgen") == ja, "identity and contacts survive restart")
+    check(a.msg("Antwort über den Rückweg") and len(u["meta"]["rules"]) == 1, "history and rules survive restart")
+    print("ALL PASSED")
+finally:
+    for n in (a, b): n.p.kill()

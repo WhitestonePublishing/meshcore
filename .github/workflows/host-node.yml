@@ -1,0 +1,65 @@
+name: PC Node
+
+on:
+  push:
+    branches: [main]
+    paths: ['host/**', 'src/**', 'lib/ed25519/**', 'examples/kiss_modem/**', '.github/workflows/host-node.yml']
+  pull_request:
+    paths: ['host/**', 'src/**', 'lib/ed25519/**', 'examples/kiss_modem/**', '.github/workflows/host-node.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build
+        run: |
+          cmake -S host -B build -G "MinGW Makefiles" -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+          cmake --build build --parallel 4
+          strip build/meshcore-node.exe
+      - name: Test two nodes over LAN
+        timeout-minutes: 10
+        env:
+          MESHCORE_NO_DIALOG: 1
+          PYTHONUTF8: 1
+        run: python host/tests/integration.py build\meshcore-node.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meshcore-node-windows
+          path: build/meshcore-node.exe
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build
+        run: |
+          cmake -S host -B build -DMESHCORE_TESTS=ON
+          cmake --build build --parallel 4
+      - name: Test over LAN
+        timeout-minutes: 10
+        run: python3 host/tests/integration.py build/meshcore-node
+      - name: Test over simulated KISS modems
+        timeout-minutes: 10
+        run: |
+          build/kiss-sim /tmp/ma /tmp/mb &
+          sleep 1
+          python3 host/tests/integration.py build/meshcore-node --kiss /tmp/ma /tmp/mb
+
+  modem-firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-build-environment
+      - name: Build KISS modem for Wio Tracker L1
+        run: |
+          pio run -e WioTrackerL1_kiss_modem
+          python3 bin/uf2conv/uf2conv.py .pio/build/WioTrackerL1_kiss_modem/firmware.hex -c -o WioTrackerL1-KISS-Modem.uf2 -f 0xADA52840
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wio-tracker-l1-kiss-modem
+          path: WioTrackerL1-KISS-Modem.uf2

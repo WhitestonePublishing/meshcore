@@ -1,0 +1,644 @@
+#include <fstream>
+#include "Node.h"
+#include "base64.hpp"
+
+namespace fs = std::filesystem;
+
+static const size_t MAX_MESSAGES = 5000;
+static const char FORWARD_MARK[] = "\xE2\x86\xAA ";      // "↪ ": marks forwarded texts so rules never loop
+
+json readJson(const fs::path& p) {
+  std::ifstream f(p, std::ios::binary);
+  if (!f) return json();
+  json j = json::parse(f, nullptr, false);
+  if (j.is_discarded()) throw UserError("Datei ist beschädigt: " + p.filename().string());
+  return j;
+}
+
+void writeJson(const fs::path& p, const json& j) {
+  fs::path tmp = p;
+  tmp += ".tmp";
+  {
+    std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+    f << dump(j, 2);
+    f.flush();
+    if (!f) throw UserError("Speichern fehlgeschlagen: " + p.filename().string());
+  }
+  fs::rename(tmp, p);
+}
+
+static std::string str(const json& j, const char* key, const std::string& def = "") {
+  auto it = j.find(key);
+  return it != j.end() && it->is_string() ? it->get<std::string>() : def;
+}
+static double num(const json& j, const char* key, double def, double lo, double hi, const char* label) {
+  auto it = j.find(key);
+  if (it == j.end() || it->is_null()) return def;
+  if (!it->is_number() || it->get<double>() < lo || it->get<double>() > hi) throw UserError(std::string(label) + " ist außerhalb des erlaubten Bereichs");
+  return it->get<double>();
+}
+static bool flag(const json& j, const char* key, bool def) {
+  auto it = j.find(key);
+  return it != j.end() && it->is_boolean() ? it->get<bool>() : def;
+}
+static std::string trim(std::string s) {
+  while (!s.empty() && isspace((unsigned char) s.back())) s.pop_back();
+  size_t i = 0;
+  while (i < s.size() && isspace((unsigned char) s[i])) i++;
+  return s.substr(i);
+}
+
+std::string Node::channelConv(const uint8_t* secret) {
+  uint8_t h[8];
+  mesh::Utils::sha256(h, 8, secret, 32);
+  return "ch:" + toHex(h, 8);
+}
+
+Node::Node(const fs::path& dir) : _dir(dir) {
+  fs::create_directories(dir);
+  _mesh = std::make_unique<HostMesh>(_radio);
+  _mesh->on_text = [this](const IncomingText& m) { onText(m); };
+  _mesh->on_ack = [this](uint32_t a) { onAck(a); };
+  _mesh->on_contacts_changed = [this] { _contacts_dirty = true; _meta_rev = ++_rev; };
+  _mesh->on_packet = [this](const PacketLog& p) { _packets.push_back(p); if (_packets.size() > 200) _packets.pop_front(); };
+
+  json id = readJson(dir / "identity.json");
+  mesh::LocalIdentity self;
+  if (id.is_null()) {
+    self = _mesh->newIdentity();
+    uint8_t raw[PRV_KEY_SIZE + PUB_KEY_SIZE];
+    self.writeTo(raw, sizeof(raw));
+    writeJson(dir / "identity.json", { {"private_key", toHex(raw, PRV_KEY_SIZE)}, {"public_key", toHex(self.pub_key, PUB_KEY_SIZE)} });
+  } else {
+    std::vector<uint8_t> prv;
+    if (!fromHex(str(id, "private_key"), prv) || prv.size() != PRV_KEY_SIZE) throw UserError("Datei ist beschädigt: identity.json");
+    self.readFrom(prv.data(), prv.size());
+  }
+  _mesh->setIdentity(self);
+  _pubkey = toHex(self.pub_key, PUB_KEY_SIZE);
+
+  _cfg = readJson(dir / "config.json");
+  if (_cfg.is_null()) {
+    _cfg = {
+      {"name", "PC-" + _pubkey.substr(0, 4)},
+      {"lan", { {"enabled", true}, {"port", 47360}, {"peers", json::array()} }},
+      {"lora", { {"enabled", false}, {"port", ""}, {"freq_mhz", 869.618}, {"bw_khz", 62.5}, {"sf", 8}, {"cr", 8}, {"tx_dbm", 22}, {"duty_percent", 10} }},
+      {"repeat", false}, {"max_hops", 8}, {"advert_hours", 0},
+      {"channels", json::array({ { {"name", "Public"}, {"secret", "8b3387e9c5cdea6ac9e5edbaa115cd7200000000000000000000000000000000"} } })},
+      {"rules", json::array()}
+    };
+    save();
+  }
+
+  json contacts = readJson(dir / "contacts.json");
+  if (contacts.is_array()) for (auto& c : contacts) {
+    std::vector<uint8_t> key, path;
+    if (!fromHex(str(c, "key"), key) || key.size() != 32 || !fromHex(str(c, "path"), path)) continue;
+    ContactInfo ci{};
+    ci.id = mesh::Identity(key.data());
+    StrHelper::strncpy(ci.name, str(c, "name").c_str(), sizeof(ci.name));
+    ci.type = c.value("type", 1);
+    ci.flags = c.value("flags", 0);
+    ci.out_path_len = OUT_PATH_UNKNOWN;
+    int pl = c.value("path_len", (int) OUT_PATH_UNKNOWN);
+    if (pl != OUT_PATH_UNKNOWN && mesh::Packet::isValidPathLen((uint8_t) pl) && path.size() <= MAX_PATH_SIZE
+        && path.size() == (size_t) (pl & 63) * ((pl >> 6) + 1)) {
+      ci.out_path_len = (uint8_t) pl;
+      memcpy(ci.out_path, path.data(), path.size());
+    }
+    ci.last_advert_timestamp = c.value("advert_time", 0u);
+    ci.lastmod = c.value("last_heard", 0u);
+    ci.gps_lat = c.value("lat", 0);
+    ci.gps_lon = c.value("lon", 0);
+    _mesh->addContact(ci);
+  }
+
+  // History is an append-only log; later lines for the same id replace earlier ones.
+  fs::path hist = dir / "messages.jsonl";
+  size_t lines = 0;
+  {
+    std::ifstream f(hist, std::ios::binary);
+    std::map<uint64_t, Message> all;
+    std::string line;
+    while (std::getline(f, line)) {
+      json j = json::parse(line, nullptr, false);
+      if (!j.is_object()) continue;       // e.g. a line cut off by a power failure
+      lines++;
+      Message m{};
+      m.id = j.value("id", (uint64_t) 0);
+      m.conv = str(j, "conv"); m.sender = str(j, "sender"); m.text = str(j, "text"); m.status = str(j, "status"); m.link = str(j, "link");
+      m.out = flag(j, "out", false);
+      m.time = j.value("time", 0u); m.sender_time = j.value("sender_time", 0u);
+      m.hops = j.value("hops", -1);
+      m.has_signal = j.contains("snr") && j["snr"].is_number();
+      if (m.has_signal) { m.snr = j.value("snr", 0.0f); m.rssi = j.value("rssi", 0.0f); }
+      if (m.status == "sending") m.status = "failed";     // was in flight when the program ended
+      m.rev = 1;
+      if (m.id) all[m.id] = m;
+    }
+    for (auto& e : all) _msgs.push_back(e.second);
+    while (_msgs.size() > MAX_MESSAGES) _msgs.pop_front();
+    if (!_msgs.empty()) _next_id = _msgs.back().id + 1;
+  }
+  if (lines > _msgs.size() + 1000) {
+    fs::path tmp = dir / "messages.tmp";
+    { std::ofstream f(tmp, std::ios::binary | std::ios::trunc); for (auto& m : _msgs) f << dump(toJson(m)) << "\n"; }
+    fs::rename(tmp, hist);
+  }
+  _history.open(hist, std::ios::binary | std::ios::app);
+
+  _rev = _meta_rev = 2;
+  applySettings();
+  _mesh->begin();
+}
+
+Node::~Node() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  try { if (_contacts_dirty) saveContacts(); } catch (...) {}
+}
+
+void Node::save() { writeJson(_dir / "config.json", _cfg); }
+
+void Node::saveContacts() {
+  auto a = json::array();
+  _mesh->forEachContact([&](const ContactInfo& c) {
+    bool known = c.out_path_len != OUT_PATH_UNKNOWN;
+    a.push_back({ {"key", toHex(c.id.pub_key, 32)}, {"name", c.name}, {"type", c.type}, {"flags", c.flags}, {"path_len", c.out_path_len},
+                  {"path", known ? toHex(c.out_path, (c.out_path_len & 63) * ((c.out_path_len >> 6) + 1)) : ""},
+                  {"advert_time", c.last_advert_timestamp}, {"last_heard", c.lastmod}, {"lat", c.gps_lat}, {"lon", c.gps_lon} });
+  });
+  writeJson(_dir / "contacts.json", a);
+  _contacts_dirty = false;
+}
+
+void Node::applySettings() {
+  auto& lora = _cfg["lora"];
+  auto& lan = _cfg["lan"];
+  std::vector<std::unique_ptr<Link>> links;
+  _radio.setLinks({});        // close ports first
+  RadioParams p;
+  p.freq_hz = (uint32_t) llround(lora.value("freq_mhz", 869.618) * 1e6);
+  p.bw_hz = (uint32_t) llround(lora.value("bw_khz", 62.5) * 1e3);
+  p.sf = lora.value("sf", 8);
+  p.cr = lora.value("cr", 8);
+  p.tx_dbm = lora.value("tx_dbm", 22);
+  _radio.params = p;
+  _radio.lora = lora.value("enabled", false);
+  if (lan.value("enabled", true)) links.push_back(std::make_unique<LanLink>(lan.value("port", 47360), lan.value("peers", std::vector<std::string>())));
+  if (_radio.lora) links.push_back(std::make_unique<KissLink>(lora.value("port", ""), p));
+  _radio.setLinks(std::move(links));
+
+  _mesh->duty_cycle = (float) (lora.value("duty_percent", 10.0) / 100.0);
+  _mesh->repeat = _cfg.value("repeat", false);
+  _mesh->max_hops = _cfg.value("max_hops", 8);
+  _next_advert = millis() + 60000;
+
+  for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+    ChannelDetails d{};
+    if (i < (int) _cfg["channels"].size()) {
+      std::vector<uint8_t> s;
+      if (fromHex(str(_cfg["channels"][i], "secret"), s) && s.size() == 32) {
+        memcpy(d.channel.secret, s.data(), 32);
+        StrHelper::strncpy(d.name, str(_cfg["channels"][i], "name").c_str(), sizeof(d.name));
+      }
+    }
+    _mesh->setChannel(i, d);
+  }
+}
+
+void Node::loop() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  for (int i = 0; i < 16; i++) _mesh->loop();
+  unsigned long now = millis();
+
+  for (auto it = _pending.begin(); it != _pending.end();) {
+    if ((long) (now - it->deadline) < 0) { ++it; continue; }
+    bool again = it->attempt < 2;
+    if (again) {
+      it->attempt++;
+      if (it->attempt == 2) {     // known path seems dead: last try floods and learns a new one
+        auto c = _mesh->lookupContactByPubKey(it->key.data(), 32);
+        if (c && c->out_path_len != OUT_PATH_UNKNOWN) { _mesh->resetPathTo(*c); _contacts_dirty = true; }
+      }
+      again = transmit(*it);
+    }
+    if (again) { ++it; continue; }
+    if (auto m = find(it->id)) touch(*m, "failed");
+    it = _pending.erase(it);
+  }
+
+  int hours = _cfg.value("advert_hours", 0);
+  if (hours > 0 && (long) (now - _next_advert) >= 0 && _radio.anyUp()) {
+    _mesh->sendAdvert(_cfg["name"], true);
+    _next_advert = now + hours * 3600000ul;
+  }
+  if (_contacts_dirty && now - _contacts_at > 5000) {
+    _contacts_at = now;
+    saveContacts();
+  }
+}
+
+json Node::toJson(const Message& m) {
+  json j = { {"id", m.id}, {"conv", m.conv}, {"out", m.out}, {"sender", m.sender}, {"text", m.text}, {"status", m.status},
+             {"time", m.time}, {"sender_time", m.sender_time}, {"hops", m.hops}, {"link", m.link} };
+  if (m.has_signal) { j["snr"] = m.snr; j["rssi"] = m.rssi; }
+  return j;
+}
+
+void Node::append(const Message& m) { _history << dump(toJson(m)) << "\n"; _history.flush(); }
+
+Node::Message& Node::addMessage(Message m) {
+  m.id = _next_id++;
+  m.rev = ++_rev;
+  m.time = _mesh->clock().getCurrentTime();
+  _msgs.push_back(std::move(m));
+  if (_msgs.size() > MAX_MESSAGES) _msgs.pop_front();
+  append(_msgs.back());
+  return _msgs.back();
+}
+
+void Node::touch(Message& m, const std::string& status) {
+  m.status = status;
+  m.rev = ++_rev;
+  append(m);
+}
+
+Node::Message* Node::find(uint64_t id) {
+  for (auto it = _msgs.rbegin(); it != _msgs.rend(); ++it) if (it->id == id) return &*it;
+  return nullptr;
+}
+
+ContactInfo* Node::contact(const std::string& conv) {
+  std::vector<uint8_t> k;
+  if (conv.rfind("c:", 0) != 0 || !fromHex(conv.substr(2), k) || k.size() != 32) return nullptr;
+  return _mesh->lookupContactByPubKey(k.data(), 32);
+}
+
+int Node::channelIndex(const std::string& conv) {
+  for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+    ChannelDetails d;
+    if (_mesh->getChannel(i, d) && d.name[0] && channelConv(d.channel.secret) == conv) return i;
+  }
+  return -1;
+}
+
+std::string Node::convName(const std::string& conv) {
+  if (auto c = contact(conv)) return c->name;
+  ChannelDetails d;
+  int i = channelIndex(conv);
+  return i >= 0 && _mesh->getChannel(i, d) ? d.name : "";
+}
+
+void Node::onText(const IncomingText& in) {
+  Message m{};
+  m.conv = in.channel ? channelConv(in.key) : "c:" + toHex(in.key, 32);
+  m.sender = in.sender; m.text = in.text; m.sender_time = in.timestamp;
+  m.hops = in.hops; m.link = in.link; m.has_signal = in.has_signal; m.snr = in.snr; m.rssi = in.rssi;
+  m.status = "received";
+  int n = 0;      // a retry of a message whose ACK got lost arrives as a new packet
+  for (auto it = _msgs.rbegin(); it != _msgs.rend() && n < 300; ++it, ++n)
+    if (!it->out && it->sender_time == m.sender_time && it->conv == m.conv && it->sender == m.sender && it->text == m.text) return;
+  Message copy = addMessage(m);
+  runRules(copy);
+}
+
+void Node::onAck(uint32_t ack) {
+  for (auto it = _pending.begin(); it != _pending.end(); ++it) {
+    for (uint32_t a : it->acks) {
+      if (a != ack) continue;
+      if (auto m = find(it->id)) touch(*m, "delivered");
+      _pending.erase(it);
+      return;
+    }
+  }
+}
+
+bool Node::transmit(Pending& p) {
+  auto c = _mesh->lookupContactByPubKey(p.key.data(), 32);
+  if (!c) return false;
+  uint32_t ack = 0, timeout = 0;
+  if (_mesh->sendMessage(*c, p.timestamp, (uint8_t) p.attempt, p.text.c_str(), ack, timeout) == MSG_SEND_FAILED) return false;
+  p.acks.push_back(ack);
+  p.deadline = millis() + timeout;
+  return true;
+}
+
+uint64_t Node::sendText(const std::string& conv, const std::string& text) {
+  if (text.empty()) throw UserError("Die Nachricht ist leer");
+  if (text.find('\0') != std::string::npos || !mesh::isValidUtf8TextAndPadding((const uint8_t*) text.data(), text.size())) throw UserError("Die Nachricht enthält ungültige Zeichen");
+  if (!_radio.anyUp()) throw UserError("Keine Verbindung aktiv. Prüfe die Einstellungen unter Verbindungen.");
+  Message m{};
+  m.conv = conv; m.text = text; m.out = true; m.hops = -1;
+  m.sender = _cfg["name"];
+  m.sender_time = _mesh->clock().getCurrentTimeUnique();
+
+  if (auto c = contact(conv)) {
+    if (text.size() > MAX_TEXT_LEN) throw UserError("Die Nachricht ist zu lang");
+    if (c->type == ADV_TYPE_REPEATER || c->type == ADV_TYPE_SENSOR) throw UserError("Dieses Gerät nimmt keine Nachrichten an");
+    Pending p{ 0, std::vector<uint8_t>(c->id.pub_key, c->id.pub_key + 32), text, m.sender_time, 0, {}, 0 };
+    if (!transmit(p)) throw UserError("Senden fehlgeschlagen, bitte erneut versuchen");
+    m.status = "sending";
+    p.id = addMessage(m).id;
+    _pending.push_back(p);
+    return p.id;
+  }
+  int i = channelIndex(conv);
+  if (i < 0) throw UserError("Unbekannter Empfänger");
+  if (text.size() + m.sender.size() + 2 > MAX_TEXT_LEN) throw UserError("Die Nachricht ist zu lang");
+  ChannelDetails d;
+  _mesh->getChannel(i, d);
+  if (!_mesh->sendGroupMessage(m.sender_time, d.channel, m.sender.c_str(), text.c_str(), (int) text.size())) throw UserError("Senden fehlgeschlagen, bitte erneut versuchen");
+  m.status = "sent";        // channels have no delivery receipts
+  return addMessage(m).id;
+}
+
+void Node::runRules(const Message& m) {
+  bool forwarded = m.text.rfind(FORWARD_MARK, 0) == 0;
+  bool channel = m.conv.rfind("ch:", 0) == 0;
+  std::string conv_name = convName(m.conv);
+  for (auto& r : _cfg["rules"]) {
+    std::string src = str(r, "source"), id = str(r, "id"), contains = str(r, "contains");
+    if (!flag(r, "enabled", true)) continue;
+    if (!(src == "any" || (src == "contacts" && !channel) || (src == "channels" && channel) || src == m.conv)) continue;
+    if (!contains.empty() && m.text.find(contains) == std::string::npos) continue;
+    std::string label = channel ? conv_name + "/" + m.sender : m.sender;
+
+    if (str(r, "action") == "webhook") {
+      bool plain = str(r, "format") == "text";
+      std::string body = plain ? label + ": " + m.text
+        : dump({ {"event", "message"}, {"type", channel ? "channel" : "contact"}, {"conversation", m.conv}, {"conversation_name", conv_name},
+                 {"sender", m.sender}, {"text", m.text}, {"time", m.time}, {"hops", m.hops}, {"link", m.link} });
+      _webhook.post(str(r, "target"), plain ? "text/plain; charset=utf-8" : "application/json", body,
+                    [this, id](const std::string& e) { ruleResult(id, e); });
+      continue;
+    }
+    std::string target = str(r, "target");
+    if (forwarded || target == m.conv) continue;
+    auto& st = _rule_state[id];       // protects the shared radio channel
+    uint32_t minute = m.time / 60;
+    if (st.minute != minute) { st.minute = minute; st.count = 0; }
+    if (st.count >= 6) { ruleResult(id, "Limit von 6 Nachrichten pro Minute erreicht"); continue; }
+    st.count++;
+    size_t max = MAX_TEXT_LEN - (target.rfind("ch:", 0) == 0 ? _cfg["name"].get<std::string>().size() + 2 : 0);
+    std::string error;
+    try { sendText(target, utf8Cut(FORWARD_MARK + label + ": " + m.text, max)); } catch (const UserError& e) { error = e.what(); }
+    ruleResult(id, error);
+  }
+}
+
+void Node::ruleResult(const std::string& id, const std::string& error) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  auto& s = _rule_state[id];
+  s.last = (uint32_t) time(nullptr);
+  s.error = error;
+  if (error.empty()) s.ok++;
+  _meta_rev = ++_rev;
+}
+
+// ---- API ----
+
+json Node::updates(uint64_t since) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  json r = { {"rev", _rev}, {"links", _radio.status()}, {"now", _mesh->clock().getCurrentTime()} };
+  auto msgs = json::array();
+  for (auto& m : _msgs) if (m.rev > since) msgs.push_back(toJson(m));
+  r["messages"] = msgs;
+  if (_meta_rev > since) {
+    auto cs = json::array(), chs = json::array(), rules = json::array();
+    _mesh->forEachContact([&](const ContactInfo& c) {
+      cs.push_back({ {"conv", "c:" + toHex(c.id.pub_key, 32)}, {"name", c.name}, {"type", c.type}, {"last_heard", c.lastmod},
+                     {"hops", c.out_path_len == OUT_PATH_UNKNOWN ? json() : json(c.out_path_len & 63)} });
+    });
+    for (auto& c : _cfg["channels"]) {
+      std::vector<uint8_t> s;
+      if (!fromHex(str(c, "secret"), s) || s.size() != 32) continue;
+      bool k128 = std::all_of(s.begin() + 16, s.end(), [](uint8_t b) { return b == 0; });
+      chs.push_back({ {"conv", channelConv(s.data())}, {"name", str(c, "name")}, {"key", toHex(s.data(), k128 ? 16 : 32)} });
+    }
+    for (auto x : _cfg["rules"]) {
+      auto& st = _rule_state[str(x, "id")];
+      x["state"] = { {"last", st.last}, {"ok", st.ok}, {"error", st.error} };
+      rules.push_back(x);
+    }
+    json s = _cfg;
+    s.erase("channels"); s.erase("rules"); s.erase("read");
+    r["meta"] = { {"public_key", _pubkey}, {"contacts", cs}, {"channels", chs}, {"rules", rules}, {"settings", s}, {"read", _cfg.value("read", json::object())} };
+  }
+  return r;
+}
+
+json Node::packets() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  auto a = json::array();
+  for (auto it = _packets.rbegin(); it != _packets.rend(); ++it) {
+    json j = { {"time", it->time}, {"dir", it->dir}, {"link", it->link}, {"type", it->type}, {"route", it->route}, {"len", it->len}, {"hops", it->hops} };
+    if (it->has_signal) { j["snr"] = it->snr; j["rssi"] = it->rssi; }
+    a.push_back(j);
+  }
+  return { {"packets", a}, {"sent", _mesh->getNumSentFlood() + _mesh->getNumSentDirect()}, {"received", _mesh->getNumRecvFlood() + _mesh->getNumRecvDirect()},
+           {"tx_air_ms", _mesh->getTotalAirTime()}, {"tx_budget_ms", _mesh->getRemainingTxBudget()} };
+}
+
+json Node::send(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  std::string to = str(q, "to");
+  if (to.rfind("c:", 0) != 0 && to.rfind("ch:", 0) != 0) {      // convenience for scripts: address by name
+    std::vector<std::string> hits;
+    _mesh->forEachContact([&](const ContactInfo& c) { if (to == c.name) hits.push_back("c:" + toHex(c.id.pub_key, 32)); });
+    for (int i = 0; i < MAX_GROUP_CHANNELS; i++) { ChannelDetails d; if (_mesh->getChannel(i, d) && d.name[0] && to == d.name) hits.push_back(channelConv(d.channel.secret)); }
+    if (hits.empty()) throw UserError("Unbekannter Empfänger");
+    if (hits.size() > 1) throw UserError("Der Name ist nicht eindeutig, bitte die Kennung verwenden");
+    to = hits[0];
+  }
+  return { {"id", sendText(to, trim(str(q, "text")))} };
+}
+
+json Node::advert(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  if (!_radio.anyUp()) throw UserError("Keine Verbindung aktiv. Prüfe die Einstellungen unter Verbindungen.");
+  if (!_mesh->sendAdvert(_cfg["name"], flag(q, "flood", true))) throw UserError("Senden fehlgeschlagen, bitte erneut versuchen");
+  return { {"ok", true} };
+}
+
+json Node::card() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  return { {"card", _mesh->businessCard(_cfg["name"])} };
+}
+
+void Node::importCard(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  std::string s = trim(str(q, "card"));
+  std::vector<uint8_t> raw;
+  if (s.rfind("meshcore://", 0) != 0 || !fromHex(s.substr(11), raw) || raw.empty() || raw.size() > MAX_TRANS_UNIT) throw UserError("Das ist kein gültiger Kontakt-Link (meshcore://…)");
+  auto count = [&] { return _mesh->getNumContacts(); };
+  int before = count();
+  uint64_t rev = _meta_rev;
+  if (!_mesh->importContact(raw.data(), (uint8_t) raw.size())) throw UserError("Das ist kein gültiger Kontakt-Link (meshcore://…)");
+  _mesh->loop();        // the core processes it like a received advert, including the signature check
+  if (count() == before && _meta_rev == rev) throw UserError("Der Kontakt ist schon bekannt oder der Link ist ungültig");
+}
+
+void Node::saveSettings(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  json c = _cfg;
+  if (q.contains("name")) {
+    std::string n = trim(str(q, "name"));
+    if (n.empty() || n.size() > 23 || n.find(':') != std::string::npos || mesh::validUtf8PrefixLength(n.c_str(), n.size()) != n.size()
+        || std::any_of(n.begin(), n.end(), [](unsigned char x) { return x < 32; })) throw UserError("Der Name muss 1 bis 23 Zeichen lang sein und darf keinen Doppelpunkt enthalten (Umlaute zählen doppelt)");
+    c["name"] = n;
+  }
+  if (q.contains("lan") && q["lan"].is_object()) {
+    auto& s = q["lan"];
+    auto& d = c["lan"];
+    d["enabled"] = flag(s, "enabled", d.value("enabled", true));
+    d["port"] = (int) num(s, "port", d.value("port", 47360), 1024, 65535, "Der UDP-Port");
+    if (s.contains("peers") && s["peers"].is_array()) {
+      auto peers = json::array();
+      for (auto& p : s["peers"]) {
+        std::string x = p.is_string() ? trim(p.get<std::string>()) : "";
+        if (x.empty()) continue;
+        if (x.size() > 200 || x.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:") != std::string::npos) throw UserError("Ungültige Gegenstelle: " + x);
+        peers.push_back(x);
+      }
+      if (peers.size() > 16) throw UserError("Höchstens 16 Gegenstellen");
+      d["peers"] = peers;
+    }
+  }
+  if (q.contains("lora") && q["lora"].is_object()) {
+    auto& s = q["lora"];
+    auto& d = c["lora"];
+    d["enabled"] = flag(s, "enabled", d.value("enabled", false));
+    d["port"] = str(s, "port", str(d, "port"));
+    if (d["enabled"] && str(d, "port").empty()) throw UserError("Bitte den Anschluss des Funkmodems auswählen");
+#ifdef _WIN32
+    std::string p = d["port"];
+    if (!p.empty() && (p.rfind("COM", 0) != 0 || p.size() > 6 || p.find_first_not_of("0123456789", 3) != std::string::npos)) throw UserError("Ungültiger Anschluss");
+#endif
+    d["freq_mhz"] = num(s, "freq_mhz", d.value("freq_mhz", 869.618), 150, 960, "Die Frequenz");
+    d["bw_khz"] = num(s, "bw_khz", d.value("bw_khz", 62.5), 7.8, 500, "Die Bandbreite");
+    d["sf"] = (int) num(s, "sf", d.value("sf", 8), 5, 12, "Der Spreizfaktor");
+    d["cr"] = (int) num(s, "cr", d.value("cr", 8), 5, 8, "Die Coderate");
+    d["tx_dbm"] = (int) num(s, "tx_dbm", d.value("tx_dbm", 22), 0, 22, "Die Sendeleistung");
+    d["duty_percent"] = num(s, "duty_percent", d.value("duty_percent", 10.0), 0.1, 100, "Die Sendezeit");
+  }
+  c["repeat"] = flag(q, "repeat", c.value("repeat", false));
+  c["max_hops"] = (int) num(q, "max_hops", c.value("max_hops", 8), 1, 63, "Die Zahl der Stationen");
+  c["advert_hours"] = (int) num(q, "advert_hours", c.value("advert_hours", 0), 0, 168, "Das Intervall");
+  bool links = c["lan"] != _cfg["lan"] || c["lora"] != _cfg["lora"];
+  _cfg = c;
+  save();
+  if (links) applySettings();
+  _mesh->repeat = _cfg["repeat"];
+  _mesh->max_hops = _cfg["max_hops"];
+  _meta_rev = ++_rev;
+}
+
+json Node::addChannel(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  std::string name = trim(str(q, "name")), key = trim(str(q, "key"));
+  if (name.empty() || name.size() > 31) throw UserError("Der Kanalname muss 1 bis 31 Zeichen lang sein");
+  if (_cfg["channels"].size() >= MAX_GROUP_CHANNELS) throw UserError("Es sind schon alle Kanalplätze belegt");
+  uint8_t secret[32] = {};
+  if (key.empty()) {
+    if (name[0] == '#') mesh::Utils::sha256(secret, 16, (const uint8_t*) name.data(), (int) name.size());   // public hashtag channel
+    else osRandom(secret, 16);
+  } else {
+    std::vector<uint8_t> raw;
+    if (!fromHex(key, raw)) {
+      raw.assign(key.size(), 0);
+      raw.resize(decode_base64((const unsigned char*) key.data(), (unsigned) key.size(), raw.data()));
+    }
+    if (raw.size() != 16 && raw.size() != 32) throw UserError("Der Schlüssel muss 16 oder 32 Byte lang sein (Hex oder Base64)");
+    memcpy(secret, raw.data(), raw.size());
+    if (std::all_of(secret, secret + 32, [](uint8_t b) { return b == 0; })) throw UserError("Dieser Schlüssel ist nicht zulässig");
+  }
+  std::string conv = channelConv(secret);
+  if (channelIndex(conv) >= 0) throw UserError("Diesen Kanal gibt es schon");
+  _cfg["channels"].push_back({ {"name", name}, {"secret", toHex(secret, 32)} });
+  save();
+  ChannelDetails d{};
+  memcpy(d.channel.secret, secret, 32);
+  StrHelper::strncpy(d.name, name.c_str(), sizeof(d.name));
+  _mesh->setChannel((int) _cfg["channels"].size() - 1, d);
+  _meta_rev = ++_rev;
+  return { {"conv", conv} };
+}
+
+void Node::removeChannel(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  int i = channelIndex(str(q, "conv"));
+  if (i < 0) throw UserError("Unbekannter Kanal");
+  _cfg["channels"].erase(i);
+  save();
+  for (int k = i; k < MAX_GROUP_CHANNELS; k++) {
+    ChannelDetails d{};
+    if (k + 1 < MAX_GROUP_CHANNELS) _mesh->getChannel(k + 1, d);
+    _mesh->setChannel(k, d);
+  }
+  _meta_rev = ++_rev;
+}
+
+void Node::removeContact(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  auto c = contact(str(q, "conv"));
+  if (!c) throw UserError("Unbekannter Kontakt");
+  ContactInfo copy = *c;
+  _mesh->removeContact(copy);
+  saveContacts();
+  _meta_rev = ++_rev;
+}
+
+void Node::resetPath(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  auto c = contact(str(q, "conv"));
+  if (!c) throw UserError("Unbekannter Kontakt");
+  _mesh->resetPathTo(*c);
+  _contacts_dirty = true;
+  _meta_rev = ++_rev;
+}
+
+json Node::saveRule(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  json r = { {"id", str(q, "id")}, {"enabled", flag(q, "enabled", true)}, {"source", str(q, "source", "any")}, {"contains", utf8Cut(str(q, "contains"), 100)},
+             {"action", str(q, "action")}, {"target", trim(str(q, "target"))}, {"format", str(q, "format") == "text" ? "text" : "json"} };
+  std::string action = r["action"], target = r["target"], source = r["source"];
+  if (source != "any" && source != "contacts" && source != "channels" && !contact(source) && channelIndex(source) < 0) throw UserError("Unbekannte Quelle");
+  if (action == "webhook") {
+    if ((target.rfind("http://", 0) != 0 && target.rfind("https://", 0) != 0) || target.size() > 1000 || target.find_first_of(" \r\n\t") != std::string::npos) throw UserError("Bitte eine Adresse mit http:// oder https:// angeben");
+  } else if (action == "mesh") {
+    if (!contact(target) && channelIndex(target) < 0) throw UserError("Bitte ein Ziel auswählen");
+    if (target == source) throw UserError("Quelle und Ziel sind gleich");
+  } else throw UserError("Unbekannte Aktion");
+  bool found = false;
+  for (auto& x : _cfg["rules"]) if (!r["id"].get<std::string>().empty() && x["id"] == r["id"]) { x = r; found = true; }
+  if (!found) {
+    if (_cfg["rules"].size() >= 50) throw UserError("Höchstens 50 Weiterleitungen");
+    uint8_t b[6];
+    osRandom(b, 6);
+    r["id"] = toHex(b, 6);
+    _cfg["rules"].push_back(r);
+  }
+  save();
+  _meta_rev = ++_rev;
+  return r;
+}
+
+void Node::removeRule(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  auto& a = _cfg["rules"];
+  for (size_t i = 0; i < a.size(); i++) if (a[i]["id"] == str(q, "id")) { a.erase(i); break; }
+  save();
+  _meta_rev = ++_rev;
+}
+
+void Node::markRead(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  std::string conv = str(q, "conv");
+  uint64_t id = q.value("id", (uint64_t) 0);
+  if (!contact(conv) && channelIndex(conv) < 0) return;
+  auto& r = _cfg["read"];
+  if (!r.is_object()) r = json::object();
+  if (r.value(conv, (uint64_t) 0) >= id) return;
+  r[conv] = id;
+  save();
+}

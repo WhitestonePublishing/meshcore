@@ -1,3 +1,7 @@
+> **Whitestone Publishing fork.** This repository adds **MeshCore Node**, a Windows application that runs the MeshCore
+> core directly on a PC, with a user interface, LAN links and message forwarding. See **[host/README.md](host/README.md)** (German).
+> Everything outside `host/` follows [meshcore-dev/MeshCore](https://github.com/meshcore-dev/MeshCore).
+
 ## About MeshCore
 
 MeshCore is a lightweight, portable C++ library that enables multi-hop packet routing for embedded projects using LoRa and other packet radios. It is designed for developers who want to create resilient, decentralized communication networks that work without the internet.
