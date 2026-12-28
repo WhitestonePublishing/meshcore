@@ -101,7 +101,7 @@ input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var
 .node[aria-pressed=true] { z-index: 3; } .node[aria-pressed=true] b { background: var(--mark); color: var(--onmark); outline: 3px solid var(--text); outline-offset: 2px; }
 .node.old b { border-color: var(--field); color: var(--soft); }
 .dense .node { width: 26px; margin: -13px 0 0 -13px; } .dense .node b { width: 26px; height: 26px; font-size: 11px; border-width: 2px; }
-.dense .node span { top: 28px; font-size: 12.5px; } .dense .node:not(.rep):not(.me):not(:hover):not(:focus-visible):not([aria-pressed=true]) span { display: none; } .dense .node:hover { z-index: 4; }
+.dense .node span { top: 28px; font-size: 12.5px; } .dense .node:not(.hub):not(.me):not(:hover):not(:focus-visible):not([aria-pressed=true]) span { display: none; } .dense .node:hover { z-index: 4; }
 #side { border-left: 1px solid var(--line); overflow: auto; padding: 20px; }
 #side ol { margin: 8px 0 18px; padding-left: 22px; } dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 18px; } dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; }
 .legend { position: absolute; left: 16px; bottom: 10px; right: 16px; font-size: 13.5px; color: var(--soft); }
@@ -161,7 +161,8 @@ dialog h2 { margin-bottom: 12px; }
 <p>Die Netzkarte ordnet Geräte danach, über wie viele Repeater du sie zuletzt gehört hast. Du bist in der Mitte. Der erste Ring zeigt Geräte, die du direkt hörst. Es ist keine Landkarte: Himmelsrichtung und Entfernung haben keine Bedeutung.</p>
 <ul><li><strong>Formen:</strong> Kreise sind Personen und Sensoren, Quadrate sind Repeater und Räume. Ein gestrichelter Rand steht für einen Repeater, der sich noch nicht mit Namen angekündigt hat oder nicht eindeutig zuzuordnen ist.</li>
 <li><strong>Linien:</strong> Je dicker, desto besser der Empfang. Messen lässt sich nur die letzte Strecke zu dir. Gestrichelte Linien laufen über das Netzwerk statt über Funk.</li>
-<li><strong>Auswahl:</strong> Ein Klick auf ein Gerät hebt den Weg hervor und zeigt rechts die Einzelheiten.</li></ul>
+<li><strong>Auswahl:</strong> Ein Klick auf ein Gerät hebt den Weg hervor und zeigt rechts die Einzelheiten.</li>
+<li><strong>Große Netze:</strong> Oben stellst du ein, wie viele Geräte und welcher Zeitraum gezeigt werden. Sind es viele, stehen Namen nur an wichtigen Repeatern. Die übrigen erscheinen, wenn du mit der Maus darauf zeigst.</li></ul>
 <p>Pakete nennen Repeater nur mit einem kurzen Teil ihres Schlüssels. In großen Netzen kann eine Zuordnung deshalb im Einzelfall falsch sein.</p></section>
 
 <section id="h-fwd"><h2>Weiterleitungen</h2>
@@ -224,7 +225,7 @@ function h(tag, attrs, ...kids) {
 }
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false && x !== ""));
 function s(tag, attrs) { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
-const S = { rev: 0, msgs: new Map(), meta: null, links: [], air: 0, page: "log", filter: "all", q: "", to: "", draft: "", limit: 300, fresh: new Set(), node: null, age: 7, online: true };
+const S = { rev: 0, msgs: new Map(), meta: null, links: [], air: 0, page: "log", filter: "all", q: "", to: "", draft: "", limit: 300, fresh: new Set(), node: null, age: 7, max: 40, online: true };
 const PAGES = [["log", "Funkbuch"], ["net", "Netz"], ["fwd", "Weiterleitungen"], ["book", "Kanäle und Kontakte"], ["pkt", "Pakete"], ["set", "Einstellungen"], ["help", "Hilfe"]];
 const TYPES = { 1: "Person", 2: "Repeater", 3: "Raum", 4: "Sensor" };
 const bytes = t => new TextEncoder().encode(t).length;
@@ -416,7 +417,7 @@ function messageDialog(id) {
 // ---- Network map ----
 function pageNet(root) {
   S.node = S.node && find(S.node) ? S.node : null;
-  root.replaceChildren(h("div", { class: "bar" }, h("h1", { id: "netname", style: "margin-right:auto" }), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Gehört in", h("select", { style: "width:auto", onchange: e => { S.age = +e.target.value; drawNet(); } }, [[1, "den letzten 24 Stunden"], [7, "den letzten 7 Tagen"], [36500, "der ganzen Zeit"]].map(([v, t]) => h("option", { value: String(v), selected: v === S.age }, t)))), h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")),
+  root.replaceChildren(h("div", { class: "bar" }, h("h1", { id: "netname", style: "margin-right:auto" }), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Gehört in", h("select", { style: "width:auto", onchange: e => { S.age = +e.target.value; drawNet(); } }, [[1, "den letzten 24 Stunden"], [7, "den letzten 7 Tagen"], [36500, "der ganzen Zeit"]].map(([v, t]) => h("option", { value: String(v), selected: v === S.age }, t)))), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Höchstens", h("select", { style: "width:auto", onchange: e => { S.max = +e.target.value; drawNet(); } }, [40, 100, 250].map(v => h("option", { value: String(v), selected: v === S.max }, v + " Geräte")))), h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")),
     h("div", { class: "net" }, h("div", { id: "stage" }), h("aside", { id: "side", "aria-label": "Einzelheiten" })));
   drawNet();
 }
@@ -424,7 +425,7 @@ function graph() {
   const nodes = new Map([["me", { id: "me", name: S.meta.settings.name, me: true, n: new Set() }]]), edges = new Map();
   const heard = S.meta.contacts.filter(c => c.heard && Date.now() / 1000 - c.heard.time < S.age * 86400).sort((a, b) => b.heard.time - a.heard.time);
   const add = (id, name) => { if (!nodes.has(id)) { const c = find(id); nodes.set(id, { id, name, type: c?.type, unk: !c, time: c?.heard?.time, n: new Set() }); } return nodes.get(id); };
-  for (const c of heard.slice(0, 150)) {
+  for (const c of heard.slice(0, S.max)) {
     const chain = [{ id: c.conv, name: c.name }, ...c.heard.path.map(resolve), { id: "me" }];
     chain.forEach(x => x.id !== "me" && add(x.id, x.name));
     for (let i = 0; i + 1 < chain.length; i++) {
@@ -460,15 +461,18 @@ function drawNet() {
     const at = [...Array(24)].map((_, i) => { const a = i * Math.PI / 12, p = [cx + rx * d / g.max * Math.cos(a), cy + ry * d / g.max * Math.sin(a)]; return [p, Math.min(110, ...g.list.map(x => { const [u, v] = pos(x); return Math.hypot((u - p[0]) * .6, v + 14 - p[1]); })) + (Math.abs(i - 6) < 1 ? 12 : 0) + Math.sin(a) * 6]; }).sort((x, y) => y[1] - x[1])[0][0];   // free spot on the ring
     names.push(h("span", { class: "ringname", style: `left:${at[0]}px;top:${at[1]}px` }, d === 1 ? "direkt" : "über " + (d - 1) + " Repeater"));
   }
+  const dense = others > 28;
   for (const e of g.edges) {
+    const u = g.nodes.get(e.a), v = g.nodes.get(e.b), lit = hot.has(e.a + "|" + e.b);
+    if (dense && !lit && u.up !== v && v.up !== u) continue;       // keep only the shortest route of each device
     const [x1, y1] = pos(g.nodes.get(e.a)), [x2, y2] = pos(g.nodes.get(e.b));
-    const w = e.snr === undefined ? 2 : Math.max(1.5, Math.min(7, 1.5 + (e.snr + 10) / 4));
+    const w = Math.min(dense ? 3 : 7, e.snr === undefined ? (dense ? 1.2 : 2) : Math.max(1.5, 1.5 + (e.snr + 10) / 4));
     svg.append(s("line", { x1, y1, x2, y2, "stroke-width": w, class: "edge" + (hot.has(e.a + "|" + e.b) ? " hot" : "") + (e.link === "LAN" ? " lan" : "") }));
   }
-  st.className = others > 28 ? "dense" : "";
-  st.replaceChildren(svg, ...names, ...g.list.map(x => { const [l, t] = pos(x); return h("button", { class: "node" + (x.me ? " me" : "") + (x.type === 2 || x.type === 3 || x.unk && !x.me ? " rep" : "") + (x.unk && !x.me ? " unk" : "") + (old(x) ? " old" : ""), style: `left:${l}px;top:${t}px`, "aria-pressed": String(S.node === x.id), "aria-label": x.name, title: x.name,
+  st.className = dense ? "dense" : "";
+  st.replaceChildren(svg, ...names, ...g.list.map(x => { const [l, t] = pos(x); return h("button", { class: "node" + (x.me ? " me" : "") + (x.type === 2 || x.type === 3 || x.unk && !x.me ? " rep" : "") + (x.unk && !x.me ? " unk" : "") + (old(x) ? " old" : "") + (x.kids.length > 2 ? " hub" : ""), style: `left:${l}px;top:${t}px`, "aria-pressed": String(S.node === x.id), "aria-label": x.name, title: x.name,
     onclick: () => { S.node = S.node === x.id || x.me ? null : x.id; drawNet(); } }, h("b", { "aria-hidden": "true" }, x.me ? "Du" : x.unk ? "?" : [...x.name][0].toUpperCase()), !x.me && h("span", { "aria-hidden": "true" }, x.name)); }),
-    h("div", { class: "legend" }, "Dicke Linie: guter Empfang. Gestrichelte Linie: Netzwerk. Quadrat: Repeater." + (g.total > 150 ? " Gezeigt werden die 150 zuletzt gehörten von " + g.total + " Geräten." : "")));
+    h("div", { class: "legend" }, "Dicke Linie: guter Empfang. Gestrichelte Linie: Netzwerk. Quadrat: Repeater." + (g.total > S.max ? " Gezeigt werden die " + S.max + " zuletzt gehörten von " + g.total + " Geräten." : "")));
 }
 function drawSide(g) {
   const box = $("#side"), c = S.node && find(S.node), x = g.nodes.get(S.node), lost = S.meta.contacts.filter(k => !k.heard);
