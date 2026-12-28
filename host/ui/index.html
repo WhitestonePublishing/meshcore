@@ -463,7 +463,7 @@ function pageNet(root) {
 function pending() { $("#again").classList.toggle("go", +$("#age").value !== S.age || +$("#max").value !== S.max); }
 function shortPanel() {
   const input = h("input", { id: "part", maxlength: "200", autocomplete: "off", spellcheck: false, placeholder: "z. B. DE-HE-" }), parts = h("div", { id: "parts" });
-  const save = list => api("settings", { hide_parts: list }).then(poll).then(drawParts);
+  const save = list => api("settings", { hide_parts: list }).then(() => { S.anim = 0; return poll(); }).then(drawParts);
   return h("form", { onsubmit: act(async () => {
     const add = input.value.split(/[,;]/).map(x => x.trim()).filter(Boolean);
     if (!add.length) return;
@@ -474,7 +474,7 @@ function shortPanel() {
 }
 function drawParts() {
   const box = $("#parts"), list = S.meta.settings.hide_parts || [];
-  if (box && (changed("parts", box, list) || !list.length)) put(box, list.map(p => h("button", { type: "button", class: "btn", title: "Wieder anzeigen", "aria-label": p + " wieder anzeigen", onclick: act(() => api("settings", { hide_parts: list.filter(x => x !== p) })) }, p + "  ×")));
+  if (box && (changed("parts", box, list) || !list.length)) put(box, list.map(p => h("button", { type: "button", class: "btn", title: "Wieder anzeigen", "aria-label": p + " wieder anzeigen", onclick: act(async () => { await api("settings", { hide_parts: list.filter(x => x !== p) }); S.anim = 0; }) }, p + "  ×")));
 }
 function graph() {
   const nodes = new Map([["me", { id: "me", name: S.meta.settings.name, me: true, n: new Set() }]]), edges = new Map();
