@@ -106,6 +106,7 @@ static void serve(httplib::Server& s, Node& node, int port) {
   post("/api/contacts/import", [&](const json& j) { node.importCard(j); return json(); });
   post("/api/contacts/remove", [&](const json& j) { node.removeContact(j); return json(); });
   post("/api/contacts/reset-path", [&](const json& j) { node.resetPath(j); return json(); });
+  post("/api/contacts/alias", [&](const json& j) { node.setAlias(j); return json(); });
   post("/api/channels/remove", [&](const json& j) { node.removeChannel(j); return json(); });
   post("/api/rules/remove", [&](const json& j) { node.removeRule(j); return json(); });
   post("/api/mail/settings", [&](const json& j) { node.saveMail(j); return json(); });

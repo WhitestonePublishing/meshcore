@@ -459,11 +459,14 @@ json Node::updates(uint64_t since) {
   for (auto& m : _msgs) if (m.rev > since) msgs.push_back(toJson(m));
   r["messages"] = msgs;
   if (_meta_rev > since) {
+    json aliases = _cfg.value("aliases", json::object());
     auto cs = json::array(), chs = json::array(), rules = json::array();
     _mesh->forEachContact([&](const ContactInfo& c) {
       cs.push_back({ {"conv", "c:" + toHex(c.id.pub_key, 32)}, {"name", c.name}, {"type", c.type}, {"last_heard", c.lastmod},
                      {"hops", c.out_path_len == OUT_PATH_UNKNOWN ? json() : json(c.out_path_len & 63)} });
       auto h = _heard.find(toHex(c.id.pub_key, 32));
+      std::string alias = str(aliases, toHex(c.id.pub_key, 32).c_str());
+      if (!alias.empty()) cs.back()["alias"] = alias;
       if (h != _heard.end()) cs.back()["heard"] = heardJson(h->second.how, h->second.time);
     });
     for (auto& c : _cfg["channels"]) {
@@ -478,7 +481,7 @@ json Node::updates(uint64_t since) {
       rules.push_back(x);
     }
     json s = _cfg;
-    s.erase("channels"); s.erase("rules"); s.erase("read");
+    s.erase("channels"); s.erase("rules"); s.erase("read"); s.erase("aliases");
     r["meta"] = { {"public_key", _pubkey}, {"contacts", cs}, {"channels", chs}, {"rules", rules}, {"settings", s}, {"mail", mailStatus()}, {"read", _cfg.value("read", json::object())} };
   }
   return r;
@@ -588,6 +591,16 @@ void Node::saveSettings(const json& q) {
     if (a.size() != 7 || a[0] != '#' || a.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) throw UserError("Bitte einen Farbcode wie #0B5D3B angeben");
     c["accent"] = a;
   }
+  if (q.contains("hide_parts")) {       // parts of names left out on the network map
+    auto parts = json::array();
+    if (q["hide_parts"].is_array()) for (auto& p : q["hide_parts"]) {
+      std::string x = p.is_string() ? trim(p.get<std::string>()) : "";
+      if (x.empty() || std::find(parts.begin(), parts.end(), json(x)) != parts.end()) continue;
+      if (x.size() > 32 || parts.size() >= 50) throw UserError("Höchstens 50 Wortteile mit je 32 Zeichen");
+      parts.push_back(x);
+    }
+    c["hide_parts"] = parts;
+  }
   if (q.contains("theme")) {
     std::string t = str(q, "theme");
     if (t != "auto" && t != "light" && t != "dark") throw UserError("Unbekannte Darstellung");
@@ -655,6 +668,7 @@ void Node::removeContact(const json& q) {
   ContactInfo copy = *c;
   _mesh->removeContact(copy);
   _heard.erase(toHex(copy.id.pub_key, 32));
+  if (_cfg.contains("aliases") && _cfg["aliases"].is_object() && _cfg["aliases"].erase(toHex(copy.id.pub_key, 32))) save();
   saveContacts();
   _meta_rev = ++_rev;
 }
@@ -665,6 +679,24 @@ void Node::resetPath(const json& q) {
   if (!c) throw UserError("Unbekannter Kontakt");
   _mesh->resetPathTo(*c);
   _contacts_dirty = true;
+  _meta_rev = ++_rev;
+}
+
+// Own name for a contact. Kept by key in the settings, the name the device announces stays untouched.
+void Node::setAlias(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  std::string conv = str(q, "conv"), a = trim(str(q, "alias"));
+  auto c = contact(conv);
+  if (!c) throw UserError("Unbekannter Kontakt");
+  if (a.size() > 60 || mesh::validUtf8PrefixLength(a.c_str(), a.size()) != a.size() || std::any_of(a.begin(), a.end(), [](unsigned char x) { return x < 32; }))
+    throw UserError("Der Anzeigename darf höchstens 60 Zeichen lang sein (Umlaute zählen doppelt)");
+  json cfg = _cfg;
+  auto& list = cfg["aliases"];
+  if (!list.is_object()) list = json::object();
+  std::string key = toHex(c->id.pub_key, 32);
+  if (a.empty()) list.erase(key); else list[key] = a;
+  _cfg = cfg;
+  save();
   _meta_rev = ++_rev;
 }
 

@@ -29,6 +29,7 @@ public:
   void removeChannel(const json& req);
   void removeContact(const json& req);
   void resetPath(const json& req);
+  void setAlias(const json& req);
   json saveRule(const json& req);
   void removeRule(const json& req);
   void markRead(const json& req);

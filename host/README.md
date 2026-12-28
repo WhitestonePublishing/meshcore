@@ -127,7 +127,8 @@ Eigene Änderungen möglichst in `host/` halten, dann bleiben Konflikte selten.
 
 Jeder Kontakt merkt sich, über welche Repeater er zuletzt gehört wurde. Pakete enthalten davon nur die ersten Bytes der
 Schlüssel, meist eines. Die Karte ordnet sie bekannten Repeatern und Räumen zu, wenn das eindeutig ist. In großen Netzen
-sind einzelne Fehlzuordnungen möglich.
+sind einzelne Fehlzuordnungen möglich. Unter „Namen kürzen“ lassen sich Wortteile wie `DE-HE-` angeben, die die Karte
+weglässt (`hide_parts` in `config.json`). Eigene Anzeigenamen für Kontakte stehen dort unter `aliases`.
 
 ## Noch nicht enthalten
 
