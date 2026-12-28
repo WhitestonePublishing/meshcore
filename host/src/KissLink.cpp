@@ -120,6 +120,7 @@ void KissLink::loop() {
     }
   }
   if (!_serial) return;
+  now = millis();       // onFrame() may have set _last_heard later than the old value; the unsigned differences below would wrap
 
   if (_state == SETUP) {
     if (now - _last_heard > 12000) {
