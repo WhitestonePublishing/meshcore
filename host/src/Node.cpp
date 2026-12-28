@@ -849,6 +849,23 @@ static std::string localTime(uint32_t t) {
   return l && strftime(b, sizeof(b), "%d.%m.%Y, %H:%M:%S", l) ? b : "unbekannt";
 }
 
+// Packets carry only the first byte(s) of a repeater's key, so the name is a lookup among known repeaters and rooms.
+std::string Node::repeaterName(const std::string& hash) {
+  json aliases = _cfg.value("aliases", json::object());
+  std::vector<std::string> names;
+  _mesh->forEachContact([&](const ContactInfo& c) {
+    std::string key = toHex(c.id.pub_key, 32);
+    if ((c.type != ADV_TYPE_REPEATER && c.type != ADV_TYPE_ROOM) || key.rfind(hash, 0) != 0) return;
+    std::string alias = str(aliases, key.c_str());
+    names.push_back(alias.empty() ? c.name : alias + " (" + c.name + ")");
+  });
+  if (names.empty()) return "Unbekannter Repeater, Kennung " + hash;
+  if (names.size() == 1) return names[0];
+  std::string s = "Nicht eindeutig, Kennung " + hash + ": ";
+  for (size_t i = 0; i < names.size() && i < 4; i++) s += (i ? " oder " : "") + names[i];
+  return names.size() > 4 ? s + " oder weitere" : s;
+}
+
 Mail Node::composeMail(const Message& m) {
   bool direct = m.conv.rfind("c:", 0) == 0;
   std::string channel = direct ? "Direktnachricht" : convName(m.conv), sender = m.sender.empty() ? "Unbekannt" : m.sender;
@@ -867,11 +884,28 @@ Mail Node::composeMail(const Message& m) {
   else if (hits == 1) b += "Kontakt:      gleichnamiger Kontakt mit Schlüssel " + key + "\r\n";
   b += "Gesendet:     " + localTime(m.sender_time) + " (Uhr des Absenders)\r\n";
   b += "Empfangen:    " + localTime(m.time) + "\r\n";
-  b += "Verbindung:   " + m.link + (m.hops > 0 ? ", über " + std::to_string(m.hops) + (m.hops == 1 ? " Station" : " Stationen") : m.hops == 0 ? ", direkt" : "") + "\r\n";
+  b += "Verbindung:   " + m.link + (m.hops > 0 ? ", über " + std::to_string(m.hops) + " Repeater" : m.hops == 0 ? ", direkt" : "") + "\r\n";
   if (m.has_signal) {
     char s[64];
     snprintf(s, sizeof(s), "SNR %.1f dB, RSSI %.0f dBm", m.snr, m.rssi);
     b += std::string("Signal:       ") + s + "\r\n";
+  }
+  auto stations = [&](const std::vector<std::string>& path) {
+    int n = 1;
+    b += "  " + std::to_string(n++) + ". " + sender + " (Absender)\r\n";
+    for (auto& hash : path) b += "  " + std::to_string(n++) + ". " + repeaterName(hash) + "\r\n";
+    b += "  " + std::to_string(n) + ". " + _cfg["name"].get<std::string>() + " (dieser Knoten)\r\n";
+  };
+  b += "\r\nStationen:\r\n";
+  if (m.hops >= 0) {
+    stations(m.path);
+  } else {      // a packet on a fixed route uses up its path on the way
+    b += "  Nicht erkennbar, die Nachricht kam auf einem festgelegten Weg.\r\n";
+    auto h = direct ? _heard.find(m.conv.substr(2)) : _heard.end();
+    if (h != _heard.end()) {
+      b += "  Zuletzt bekannter Weg dieses Kontakts (" + localTime(h->second.time) + "):\r\n";
+      stations(h->second.how.path);
+    }
   }
   if (!direct) b += "\r\nDer Absendername in Kanälen ist frei wählbar und nicht geprüft.";
   b += "\r\nWeitergeleitet von MeshCore Node \"" + _cfg["name"].get<std::string>() + "\".\r\n";

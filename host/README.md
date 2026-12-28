@@ -62,7 +62,7 @@ Unabhängig davon gibt „Als Repeater arbeiten“ fremde Pakete unverändert we
 ## Mail
 
 Eine Weiterleitung kann an eine oder mehrere Mailadressen gehen, jeder Kanal also an andere Empfänger. Jede Adresse bekommt
-eine eigene Mail mit Text, Kanal, Absendername, Zeiten, Weg und Signalwerten. Eigene Nachrichten werden nicht verschickt.
+eine eigene Mail mit Text, Kanal, Absendername, Zeiten, Signalwerten und allen durchlaufenen Stationen. Eigene Nachrichten werden nicht verschickt.
 Das Postfach für den Versand steht unter „Einstellungen“.
 
 - Der Versand läuft per SMTP mit SSL/TLS und Anmeldung, üblicherweise über Port 465. STARTTLS (Port 587) wird nicht unterstützt.

@@ -190,6 +190,35 @@ try:
         check("Direktnachricht" in body and "nicht geprüft" not in body, "mail says it is a direct message")
         until(lambda: any(f["kind"] == "mail" and f["state"] == "ok" for f in a.msg("Direkt per Mail").get("fwd", [])), "message shows that it was mailed")
         a.post("/api/rules/remove", id=rule["id"])
+        check("1. Jürgen (Absender)" in body and "2. Anna (dieser Knoten)" in body, "mail lists the stations of a direct message")
+        check("Zuletzt bekannter Weg" in body, "last known route is marked as such")
+        # a message that came over four repeaters, two of them known
+        a.p.terminate(); a.p.wait(); time.sleep(1)
+        ids = {"Hafen": "b2" + "1" * 62, "Turm": "a1" + "2" * 62, "Nord 1": "d4" + "3" * 62, "Nord 2": "d4" + "4" * 62}
+        def edit(name, f):
+            fn = os.path.join(a.dir, name); j = json.load(open(fn, encoding="utf-8")); f(j); json.dump(j, open(fn, "w", encoding="utf-8"))
+        edit("contacts.json", lambda j: j.extend({"key": k, "name": n, "type": 2, "path_len": 255, "path": ""} for n, k in ids.items()))
+        edit("config.json", lambda j: (j.setdefault("aliases", {}).update({ids["Turm"]: "Wasserturm"}), j["rules"].append(dict(id="w", enabled=True, source=key, contains="", action="mail", target="weg@example.org", format="json"))))
+        edit("mail.json", lambda j: j.update(queue=[{"id": 900001, "to": "weg@example.org", "rule": "w"}, {"id": 900002, "to": "weg@example.org", "rule": "w"}]))
+        with open(os.path.join(a.dir, "messages.jsonl"), "a", encoding="utf-8") as f:
+            for i, extra in ((900001, {"hops": 4, "path": ["b2", "c7", "d4", "a1"]}), (900002, {"hops": -1})):
+                f.write(json.dumps(dict(id=i, conv=key, out=False, sender="Lars", text="weit weg", status="received", time=int(time.time()), sender_time=1, link="LoRa", **extra)) + "\n")
+        n = len(srv.mails)
+        a.start()
+        until(lambda: len(srv.mails) == n + 2, "queued mails with route")
+        text = [email.message_from_string(m[2], policy=email.policy.default).get_content().replace("\r", "") for m in srv.mails[n:]]
+        print(text[0])
+        check("""Stationen:
+  1. Lars (Absender)
+  2. Hafen
+  3. Unbekannter Repeater, Kennung c7
+  4. Nicht eindeutig, Kennung d4: Nord 1 oder Nord 2
+  5. Wasserturm (Turm)
+  6. Anna (dieser Knoten)
+""" in text[0] and "über 4 Repeater" in text[0], "mail lists all repeaters in order")
+        check("Nicht erkennbar" in text[1], "mail says when the route is unknown")
+        a.post("/api/rules/remove", id="w")
+        for k in ids.values(): a.post("/api/contacts/remove", conv="c:" + k)
         # data of version 1.2
         a.p.terminate(); a.p.wait(); time.sleep(1)
         f = os.path.join(a.dir, "mail.json")

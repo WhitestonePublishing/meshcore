@@ -61,6 +61,7 @@ private:
   void ruleResult(const std::string& id, const std::string& error);
   bool mailReady();
   MailAccount mailAccount(const std::string& to);
+  std::string repeaterName(const std::string& hash);
   Mail composeMail(const Message& m);
   void queueMail(uint64_t id, const std::string& rule, const std::string& addresses);
   void pumpMail();

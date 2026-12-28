@@ -173,7 +173,7 @@ dialog h2 { margin-bottom: 12px; }
 <section id="h-fwd"><h2>Weiterleitungen</h2>
 <p>In der Tabelle „Wer bekommt was?“ verbindet ein Häkchen die Quelle in der Zeile mit dem Ziel in der Spalte. Weitergegeben werden nur Nachrichten, die danach neu eingehen, und nie deine eigenen.</p>
 <p>Mit „Ziel hinzufügen“ legst du eine neue Spalte an. So kann zum Beispiel Kanal A an eine Mailadresse gehen und Kanal B an eine andere. „Bearbeiten“ ändert das Ziel für alle Häkchen der Spalte.</p>
-<ul><li><strong>Mail:</strong> Eine oder mehrere Adressen, durch Komma getrennt. Jede Adresse bekommt eine eigene Mail und sieht die anderen nicht. Steht eine Adresse in mehreren Spalten, bekommt sie jede Nachricht trotzdem nur einmal.</li>
+<ul><li><strong>Mail:</strong> Eine oder mehrere Adressen, durch Komma getrennt. Jede Adresse bekommt eine eigene Mail und sieht die anderen nicht. Die Mail nennt auch alle Repeater, über die die Nachricht kam, soweit sie sich zuordnen lassen. Direktnachrichten kommen oft auf einem festgelegten Weg, der die Repeater nicht mehr verrät. Dann steht dort der zuletzt bekannte Weg des Kontakts. Steht eine Adresse in mehreren Spalten, bekommt sie jede Nachricht trotzdem nur einmal.</li>
 <li><strong>Kanal oder Kontakt:</strong> Der Text kommt mit dem Zeichen ↪ und dem Absendernamen an. So entstehen keine Endlosschleifen. Höchstens 6 Nachrichten pro Minute je Verbindung.</li>
 <li><strong>Webadresse:</strong> Das Programm ruft die Adresse per HTTP-POST auf, mit allen Angaben als JSON oder nur mit dem Text. Bei Fehlern versucht es das bis zu dreimal.</li>
 <li><strong>Regeln mit Textfilter:</strong> Sie greifen nur, wenn die Nachricht einen bestimmten Text enthält, zum Beispiel „ALARM“.</li></ul>
