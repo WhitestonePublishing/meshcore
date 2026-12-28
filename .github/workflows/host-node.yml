@@ -26,7 +26,12 @@ jobs:
         env:
           MESHCORE_NO_DIALOG: 1
           PYTHONUTF8: 1
-        run: python host/tests/integration.py build\meshcore-node.exe
+        # Trust a throw-away certificate so the real Windows TLS path is tested.
+        run: |
+          python -c "import sys; sys.path.insert(0, 'host/tests'); import smtp_server; print(*smtp_server.make_cert(), sep='\n')" | Set-Content cert.txt
+          $crt, $key = Get-Content cert.txt
+          Import-Certificate -FilePath $crt -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          python host/tests/integration.py build\meshcore-node.exe --smtp $crt $key
       - uses: actions/upload-artifact@v4
         with:
           name: meshcore-node-windows
@@ -42,7 +47,9 @@ jobs:
           cmake --build build --parallel 4
       - name: Test over LAN
         timeout-minutes: 10
-        run: python3 host/tests/integration.py build/meshcore-node
+        run: |
+          { read CRT; read KEY; } < <(python3 -c "import sys; sys.path.insert(0, 'host/tests'); import smtp_server; print(*smtp_server.make_cert(), sep='\n')")
+          SSL_CERT_FILE=$CRT python3 host/tests/integration.py build/meshcore-node --smtp $CRT $KEY
       - name: Test over simulated KISS modems
         timeout-minutes: 10
         run: |

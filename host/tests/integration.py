@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""End-to-end test: python3 integration.py <meshcore-node command> [--kiss PORT_A PORT_B]
+"""End-to-end test: python3 integration.py <meshcore-node command> [--kiss PORT_A PORT_B] [--smtp CERT KEY]
 
 Starts two nodes with fresh data directories and lets them talk to each other,
 over the LAN link or over two KISS modems.
 """
-import http.client, http.server, json, os, shlex, subprocess, sys, tempfile, threading, time
+import email, email.policy, http.client, http.server, json, os, shlex, subprocess, sys, tempfile, threading, time
+
+import smtp_server
 
 args = sys.argv[1:]
+cert = None
+if "--smtp" in args:      # certificate and key for "localhost", trusted by this system
+    i = args.index("--smtp"); cert = args[i + 1:i + 3]; del args[i:i + 3]
 kiss = None
 if "--kiss" in args:
     i = args.index("--kiss"); kiss = args[i + 1:i + 3]; del args[i:i + 3]
@@ -108,6 +113,46 @@ try:
     check(j["sender"] == "Anna" and j["text"] == "ALARM Keller" and j["type"] == "contact", "webhook content")
     time.sleep(4)
     check(sum("ALARM" in m["text"] for m in a.up()["messages"]) == 2, "no forwarding loop")
+
+    if cert:
+        srv = smtp_server.Server(*cert, "meshcore@example.org", "geheim-ß")
+        box = dict(host="localhost", port=srv.port, user="meshcore@example.org", to="ziel@example.org")
+        box["from"] = "meshcore@example.org"
+        a.post("/api/mail/settings", ok=False, **box)
+        a.post("/api/mail/settings", ok=False, **{**box, "password": "x", "to": "a@b>\r\nRCPT TO:<c@d"})
+        a.post("/api/mail/settings", **box, password="falsch")
+        a.post("/api/mail/test")
+        until(lambda: "abgelehnt" in a.up()["meta"]["mail"]["test"], "wrong mail password is reported")
+        a.post("/api/mail/settings", **box, password="geheim-ß")
+        check("geheim-" not in json.dumps(a.up(), ensure_ascii=False), "mail password never leaves the program")
+        a.post("/api/mail/settings", ok=False, **{**box, "host": "evil.example"})
+        a.post("/api/mail/test")
+        until(lambda: a.up()["meta"]["mail"]["test"] == "ok", "test mail")
+        a.post("/api/mail/channels", conv=key, active=True)
+        b.post("/api/send", to="Public", text="nicht per Mail")
+        until(lambda: a.msg("nicht per Mail"), "message in inactive channel")
+        b.post("/api/send", to=key, text="Grüße vom Dach 🏠\nzweite Zeile")
+        until(lambda: len(srv.mails) == 2, "channel message is mailed")
+        sender, to, raw = srv.mails[1]
+        mail = email.message_from_string(raw, policy=email.policy.default)
+        body = mail.get_content()
+        check(to == "RCPT TO:<ziel@example.org>" and mail["To"] == "ziel@example.org", "mail recipient")
+        check(mail["Subject"] == "[MeshCore] Privat: Jürgen", "mail subject names channel and sender")
+        check("Grüße vom Dach 🏠" in body and "zweite Zeile" in body and "Jürgen" in body and ja[2:] in body, "mail contains text and sender data")
+        srv.busy = True
+        b.post("/api/send", to=key, text="später")
+        until(lambda: a.up()["meta"]["mail"]["error"] and a.up()["meta"]["mail"]["queued"] == 1, "mail waits while the server is busy")
+        a.p.terminate(); a.p.wait(); time.sleep(1); srv.busy = False; srv.auth = "LOGIN"; a.start()
+        until(lambda: len(srv.mails) == 3, "waiting mail is sent after restart, with AUTH LOGIN")
+        stored = open(os.path.join(a.dir, "mail.json"), encoding="utf-8").read()
+        check("geheim" not in stored, "mail password is not stored in clear text")
+        a.post("/api/mail/settings", **{**box, "host": "127.0.0.1"}, password="geheim-ß")
+        n = srv.logins
+        a.post("/api/mail/test")
+        until(lambda: "Zertifikat" in a.up()["meta"]["mail"]["test"], "certificate for another name is refused")
+        check(srv.logins == n, "no login without a valid certificate")
+        a.post("/api/mail/channels", conv=key, active=False)
+        until(lambda: any(l["up"] for l in a.up()["links"]), "link up again")
 
     c = a.get("/api/card")["card"]
     b.post("/api/contacts/remove", conv=ab)

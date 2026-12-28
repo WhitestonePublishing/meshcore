@@ -54,7 +54,7 @@ std::string Node::channelConv(const uint8_t* secret) {
   return "ch:" + toHex(h, 8);
 }
 
-Node::Node(const fs::path& dir) : _dir(dir) {
+Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
   fs::create_directories(dir);
   _mesh = std::make_unique<HostMesh>(_radio);
   _mesh->on_text = [this](const IncomingText& m) { onText(m); };
@@ -88,6 +88,13 @@ Node::Node(const fs::path& dir) : _dir(dir) {
       {"rules", json::array()}
     };
     save();
+  }
+
+  _mail = readJson(dir / "mail.json");
+  if (!_mail.is_object()) {
+    json p = readJson(presets);                 // optional file next to the program
+    _mail = { {"host", str(p, "host")}, {"port", p.is_object() ? p.value("port", 465) : 465}, {"user", str(p, "user")}, {"from", str(p, "from")},
+              {"to", str(p, "to")}, {"password", ""}, {"channels", json::array()}, {"queue", json::array()} };
   }
 
   json contacts = readJson(dir / "contacts.json");
@@ -145,6 +152,7 @@ Node::Node(const fs::path& dir) : _dir(dir) {
     { std::ofstream f(tmp, std::ios::binary | std::ios::trunc); for (auto& m : _msgs) f << dump(toJson(m)) << "\n"; }
     fs::rename(tmp, hist);
   }
+  for (auto& id : _mail["queue"]) if (id.is_number_unsigned()) _mail_queue.push_back(id);
   _history.open(hist, std::ios::binary | std::ios::app);
 
   _rev = _meta_rev = 2;
@@ -227,6 +235,8 @@ void Node::loop() {
     it = _pending.erase(it);
   }
 
+  pumpMail();
+
   int hours = _cfg.value("advert_hours", 0);
   if (hours > 0 && (long) (now - _next_advert) >= 0 && _radio.anyUp()) {
     _mesh->sendAdvert(_cfg["name"], true);
@@ -299,6 +309,7 @@ void Node::onText(const IncomingText& in) {
   for (auto it = _msgs.rbegin(); it != _msgs.rend() && n < 300; ++it, ++n)
     if (!it->out && it->sender_time == m.sender_time && it->conv == m.conv && it->sender == m.sender && it->text == m.text) return;
   Message copy = addMessage(m);
+  queueMail(copy);
   runRules(copy);
 }
 
@@ -422,7 +433,7 @@ json Node::updates(uint64_t since) {
     }
     json s = _cfg;
     s.erase("channels"); s.erase("rules"); s.erase("read");
-    r["meta"] = { {"public_key", _pubkey}, {"contacts", cs}, {"channels", chs}, {"rules", rules}, {"settings", s}, {"read", _cfg.value("read", json::object())} };
+    r["meta"] = { {"public_key", _pubkey}, {"contacts", cs}, {"channels", chs}, {"rules", rules}, {"settings", s}, {"mail", mailStatus()}, {"read", _cfg.value("read", json::object())} };
   }
   return r;
 }
@@ -568,6 +579,7 @@ void Node::removeChannel(const json& q) {
   std::lock_guard<std::recursive_mutex> l(_m);
   int i = channelIndex(str(q, "conv"));
   if (i < 0) throw UserError("Unbekannter Kanal");
+  if (mailActive(q["conv"])) setMailChannel({ {"conv", q["conv"]}, {"active", false} });
   _cfg["channels"].erase(i);
   save();
   for (int k = i; k < MAX_GROUP_CHANNELS; k++) {
@@ -641,4 +653,165 @@ void Node::markRead(const json& q) {
   if (r.value(conv, (uint64_t) 0) >= id) return;
   r[conv] = id;
   save();
+}
+
+// ---- Mail ----
+
+bool Node::mailActive(const std::string& conv) {
+  auto& c = _mail["channels"];
+  return std::find(c.begin(), c.end(), json(conv)) != c.end();
+}
+
+bool Node::mailReady() {
+  return !str(_mail, "host").empty() && !str(_mail, "user").empty() && !str(_mail, "password").empty() && isMailAddress(str(_mail, "from")) && isMailAddress(str(_mail, "to"));
+}
+
+MailAccount Node::mailAccount() {
+  MailAccount a;
+  a.host = str(_mail, "host"); a.port = _mail.value("port", 465); a.user = str(_mail, "user");
+  a.from = str(_mail, "from"); a.to = str(_mail, "to"); a.password = unprotectSecret(str(_mail, "password"));
+  return a;
+}
+
+void Node::saveMailState() {
+  _mail["queue"] = json(std::vector<uint64_t>(_mail_queue.begin(), _mail_queue.end()));
+  writeJson(_dir / "mail.json", _mail);
+#ifndef _WIN32
+  fs::permissions(_dir / "mail.json", fs::perms::owner_read | fs::perms::owner_write);
+#endif
+}
+
+json Node::mailStatus() {
+  return { {"host", str(_mail, "host")}, {"port", _mail.value("port", 465)}, {"user", str(_mail, "user")}, {"from", str(_mail, "from")}, {"to", str(_mail, "to")},
+           {"has_password", !str(_mail, "password").empty()}, {"channels", _mail["channels"]}, {"ready", mailReady()}, {"queued", _mail_queue.size()},
+           {"paused", _mail_paused}, {"sent", _mail_sent}, {"last", _mail_last}, {"error", _mail_error}, {"testing", _mail_testing}, {"test", _mail_test} };
+}
+
+static std::string localTime(uint32_t t) {
+  time_t x = t;
+  char b[64];
+  tm* l = localtime(&x);
+  return l && strftime(b, sizeof(b), "%d.%m.%Y, %H:%M:%S", l) ? b : "unbekannt";
+}
+
+Mail Node::composeMail(const Message& m) {
+  std::string channel = convName(m.conv), sender = m.sender.empty() ? "Unbekannt" : m.sender;
+  Mail out;
+  out.time = m.time;
+  out.id = "meshcore." + std::to_string(m.id) + "." + std::to_string(m.time) + "." + _pubkey.substr(0, 12);
+  out.subject = "[MeshCore] " + channel + ": " + sender;
+  std::string& b = out.body;
+  b = m.text + "\r\n\r\n----------------------------------------\r\n";
+  b += "Kanal:        " + channel + "\r\n";
+  b += "Absender:     " + sender + "\r\n";
+  std::string key;
+  int hits = 0;
+  _mesh->forEachContact([&](const ContactInfo& c) { if (m.sender == c.name) { hits++; key = toHex(c.id.pub_key, 32); } });
+  if (hits == 1) b += "Kontakt:      gleichnamiger Kontakt mit Schlüssel " + key + "\r\n";
+  b += "Gesendet:     " + localTime(m.sender_time) + " (Uhr des Absenders)\r\n";
+  b += "Empfangen:    " + localTime(m.time) + "\r\n";
+  b += "Verbindung:   " + m.link + (m.hops > 0 ? ", über " + std::to_string(m.hops) + (m.hops == 1 ? " Station" : " Stationen") : m.hops == 0 ? ", direkt" : "") + "\r\n";
+  if (m.has_signal) {
+    char s[64];
+    snprintf(s, sizeof(s), "SNR %.1f dB, RSSI %.0f dBm", m.snr, m.rssi);
+    b += std::string("Signal:       ") + s + "\r\n";
+  }
+  b += "\r\nDer Absendername in Kanälen ist frei wählbar und nicht geprüft.\r\nWeitergeleitet von MeshCore Node \"" + _cfg["name"].get<std::string>() + "\".\r\n";
+  return out;
+}
+
+void Node::queueMail(const Message& m) {
+  if (m.conv.rfind("ch:", 0) != 0 || !mailActive(m.conv) || !mailReady()) return;
+  if (_mail_queue.size() >= 1000) { _mail_error = "Warteschlange voll, älteste Mail verworfen"; _mail_queue.pop_front(); }
+  _mail_queue.push_back(m.id);
+  saveMailState();
+  _meta_rev = ++_rev;
+}
+
+void Node::pumpMail() {
+  if (_mail_busy || _mail_paused || _mail_queue.empty() || (long) (millis() - _mail_next) < 0 || !mailReady()) return;
+  uint64_t id = _mail_queue.front();
+  auto m = find(id);
+  if (!m || !mailActive(m->conv)) {       // channel was switched off or history was trimmed
+    _mail_queue.pop_front();
+    saveMailState();
+    _meta_rev = ++_rev;
+    return;
+  }
+  _mail_busy = true;
+  _mailer.send(mailAccount(), composeMail(*m), [this, id](MailResult r, const std::string& error) {
+    std::lock_guard<std::recursive_mutex> l(_m);
+    _mail_busy = false;
+    _mail_error = error;
+    if (r == MailResult::Ok) { _mail_sent++; _mail_last = (uint32_t) time(nullptr); }
+    if (r == MailResult::Setup) _mail_paused = true;      // repeated failed logins could lock the mailbox
+    if (r == MailResult::Temporary) {
+      _mail_next = millis() + std::min(30ul, 1ul << std::min(_mail_tries, 5)) * 60000ul;
+      _mail_tries++;
+    }
+    if (r == MailResult::Ok || r == MailResult::Rejected) {
+      _mail_tries = 0;
+      if (!_mail_queue.empty() && _mail_queue.front() == id) _mail_queue.pop_front();
+      try { saveMailState(); } catch (const std::exception& e) { _mail_error = e.what(); }
+    }
+    _meta_rev = ++_rev;
+  });
+}
+
+void Node::saveMail(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  std::string host = trim(str(q, "host")), user = trim(str(q, "user")), from = trim(str(q, "from")), to = trim(str(q, "to")), pw = str(q, "password");
+  if (host.empty() || host.size() > 200 || host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != std::string::npos) throw UserError("Bitte einen gültigen Postausgangsserver angeben");
+  int port = (int) num(q, "port", 465, 1, 65535, "Der SMTP-Port");
+  if (user.empty() || user.size() > 200 || user.find('\0') != std::string::npos) throw UserError("Bitte den Benutzernamen angeben");
+  if (!isMailAddress(from)) throw UserError("Die Absenderadresse ist ungültig");
+  if (!isMailAddress(to)) throw UserError("Die Empfängeradresse ist ungültig");
+  if (pw.size() > 200 || pw.find('\0') != std::string::npos) throw UserError("Das Passwort ist ungültig");
+  // A stored password is only ever sent to the server and account it was entered for.
+  bool same = host == str(_mail, "host") && port == _mail.value("port", 465) && user == str(_mail, "user") && !str(_mail, "password").empty();
+  if (pw.empty() && !same) throw UserError("Bitte das Passwort eingeben");
+  if (!pw.empty()) _mail["password"] = protectSecret(pw);
+  _mail["host"] = host; _mail["port"] = port; _mail["user"] = user; _mail["from"] = from; _mail["to"] = to;
+  _mail_paused = false;
+  _mail_tries = 0;
+  _mail_next = millis();
+  _mail_error.clear();
+  _mail_test.clear();
+  saveMailState();
+  _meta_rev = ++_rev;
+}
+
+void Node::setMailChannel(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  std::string conv = str(q, "conv");
+  if (channelIndex(conv) < 0) throw UserError("Unbekannter Kanal");
+  auto list = json::array();
+  for (auto& c : _mail["channels"]) if (c != conv) list.push_back(c);
+  if (flag(q, "active", false)) list.push_back(conv);
+  _mail["channels"] = list;
+  saveMailState();
+  _meta_rev = ++_rev;
+}
+
+void Node::testMail() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  if (!mailReady()) throw UserError("Bitte zuerst das Postfach vollständig eintragen und speichern");
+  if (_mail_testing) throw UserError("Der Test läuft schon");
+  _mail_testing = true;
+  _mail_test.clear();
+  _meta_rev = ++_rev;
+  uint8_t r[8];
+  osRandom(r, 8);
+  Mail m;
+  m.time = (uint32_t) time(nullptr);
+  m.id = "meshcore.test." + toHex(r, 8);
+  m.subject = "[MeshCore] Testnachricht";
+  m.body = "Der Mailversand von MeshCore Node \"" + _cfg["name"].get<std::string>() + "\" funktioniert.\r\n";
+  _mailer.send(mailAccount(), m, [this](MailResult res, const std::string& error) {
+    std::lock_guard<std::recursive_mutex> l(_m);
+    _mail_testing = false;
+    _mail_test = res == MailResult::Ok ? "ok" : error;
+    if (res == MailResult::Ok) { _mail_paused = false; _mail_error.clear(); _mail_next = millis(); }
+    _meta_rev = ++_rev;
+  });
 }

@@ -9,11 +9,12 @@
 #include <memory>
 #include <mutex>
 #include "HostMesh.h"
+#include "Mailer.h"
 #include "Webhook.h"
 
 class Node {
 public:
-  explicit Node(const std::filesystem::path& dir);
+  Node(const std::filesystem::path& dir, const std::filesystem::path& presets);
   ~Node();
   void loop();
 
@@ -31,6 +32,9 @@ public:
   json saveRule(const json& req);
   void removeRule(const json& req);
   void markRead(const json& req);
+  void saveMail(const json& req);
+  void setMailChannel(const json& req);
+  void testMail();
 
 private:
   struct Message { uint64_t id, rev; std::string conv, sender, text, status, link; bool out; uint32_t time, sender_time; int hops; bool has_signal; float snr, rssi; };
@@ -50,6 +54,14 @@ private:
   bool transmit(Pending& p);
   void runRules(const Message& m);
   void ruleResult(const std::string& id, const std::string& error);
+  bool mailReady();
+  bool mailActive(const std::string& conv);
+  MailAccount mailAccount();
+  Mail composeMail(const Message& m);
+  void queueMail(const Message& m);
+  void pumpMail();
+  void saveMailState();                          // mail.json: account, channels, unsent message ids
+  json mailStatus();
   static std::string channelConv(const uint8_t* secret);
   int channelIndex(const std::string& conv);
   std::string convName(const std::string& conv);
@@ -71,5 +83,13 @@ private:
   uint64_t _meta_rev = 1;                        // contacts/channels/settings/rules changed
   bool _contacts_dirty = false;
   unsigned long _contacts_at = 0, _next_advert = 0;
+  json _mail;
+  std::deque<uint64_t> _mail_queue;
+  bool _mail_busy = false, _mail_testing = false, _mail_paused = false;
+  int _mail_tries = 0;
+  unsigned long _mail_next = 0;
+  uint32_t _mail_sent = 0, _mail_last = 0;
+  std::string _mail_error, _mail_test;           // last delivery problem, result of the last test
+  Mailer _mailer;
   Webhook _webhook;                              // last: stops before anything it reports to is gone
 };

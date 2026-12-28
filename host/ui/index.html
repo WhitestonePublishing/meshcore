@@ -211,7 +211,7 @@ function drawMain() {
   if (!S.meta) return;
   const m = $("#main");
   if (S.page === "chat") return drawChat(m);
-  if (S.page === "rules") { m.replaceChildren(head("Weiterleitungen", "Empfangene Nachrichten automatisch weitergeben"), h("div", { class: "scroll" }, h("div", { class: "page", id: "rules" }))); return drawRules(); }
+  if (S.page === "rules") { m.replaceChildren(head("Weiterleitungen", "Empfangene Nachrichten automatisch weitergeben"), h("div", { class: "scroll" }, h("div", { class: "page" }, h("div", { id: "rules" }), mailCards(), scriptCard()))); return drawRules(); }
   if (S.page === "settings") return drawSettings(m);
   if (S.page === "monitor") { m.replaceChildren(head("Paketmonitor", "Die letzten 200 Pakete auf allen Verbindungen"), h("div", { class: "scroll", id: "mon" })); return drawMonitor(); }
   m.replaceChildren(h("div", { class: "empty" }, h("h2", {}, "Bereit zum Funken"),
@@ -284,15 +284,54 @@ $("#addct").onclick = act(async () => {
 const srcName = s => ({ any: "Alle Nachrichten", contacts: "Alle Direktnachrichten", channels: "Alle Kanäle" })[s] || name(s) || "Entfernter Eintrag";
 function drawRules() {
   const box = $("#rules"); if (!box) return;
+  drawMail();
   const rows = S.meta.rules.map(r => h("div", { class: "rule" },
     h("input", { type: "checkbox", checked: r.enabled, "aria-label": "Aktiv", onchange: act(async e => { await api("rules", { ...r, enabled: e.target.checked }); }) }),
     h("div", { class: "n" }, h("div", {}, srcName(r.source) + " → " + (r.action === "webhook" ? r.target : name(r.target) || "Entfernter Eintrag")),
       h("small", { class: "soft" }, [r.contains && "nur mit „" + r.contains + "“", r.state.error ? "Letzter Versuch: " + r.state.error : r.state.last ? r.state.ok + " weitergeleitet, zuletzt " + ago(r.state.last) : "Noch nichts weitergeleitet"].filter(Boolean).join(" · "))),
     h("button", { class: "btn", onclick: () => ruleDialog(r) }, "Bearbeiten")));
   box.replaceChildren(h("div", { class: "card" }, h("h3", {}, "Regeln"), h("p", {}, "Jede Regel nimmt passende Nachrichten und gibt sie an einen Kanal, einen Kontakt oder eine Webadresse weiter."),
-    rows, h("div", { class: "acts" }, h("button", { class: "btn go", onclick: () => ruleDialog() }, "Neue Regel"))),
-    h("div", { class: "card" }, h("h3", {}, "Aus anderen Programmen senden"), h("p", {}, "Skripte auf diesem PC können Nachrichten ins Netz geben, zum Beispiel mit PowerShell:"),
-      h("div", { class: "keybox mono" }, `Invoke-RestMethod ${location.origin}/api/send -Method Post -ContentType "application/json; charset=utf-8" -Body '{"to":"Public","text":"Hallo"}'`)));
+    rows, h("div", { class: "acts" }, h("button", { class: "btn go", onclick: () => ruleDialog() }, "Neue Regel"))));
+}
+const scriptCard = () => h("div", { class: "card" }, h("h3", {}, "Aus anderen Programmen senden"), h("p", {}, "Skripte auf diesem PC können Nachrichten ins Netz geben, zum Beispiel mit PowerShell:"),
+      h("div", { class: "keybox mono" }, `Invoke-RestMethod ${location.origin}/api/send -Method Post -ContentType "application/json; charset=utf-8" -Body '{"to":"Public","text":"Hallo"}'`));
+// The form is built once so that updates never overwrite what is being typed.
+function mailCards() {
+  const m = S.meta.mail;
+  const F = { to: h("input", { type: "email", required: true, value: m.to, placeholder: "name@beispiel.de" }), user: h("input", { required: true, value: m.user, autocomplete: "off", spellcheck: false }),
+    pw: h("input", { type: "password", id: "mailpw", autocomplete: "new-password" }), from: h("input", { type: "email", required: true, value: m.from }),
+    host: h("input", { required: true, value: m.host, spellcheck: false }), port: h("input", { type: "number", required: true, min: "1", max: "65535", value: String(m.port) }) };
+  const f = (t, i, wide) => h("label", { class: "f" + (wide ? " wide" : "") }, t, i);
+  const save = act(async () => {
+    await api("mail/settings", { to: F.to.value, user: F.user.value, password: F.pw.value, from: F.from.value, host: F.host.value, port: +F.port.value });
+    F.pw.value = ""; toast("Postfach gespeichert");
+  });
+  return h("div", { class: "card", id: "mail" }, h("h3", {}, "Mail"), h("p", {}, "Jede neue Nachricht in einem aktiven Kanal geht mit Absender und Inhalt als Mail an die Empfängeradresse."),
+    h("div", { id: "mailstate" }), h("div", { id: "mailch" }),
+    h("div", { class: "note" }, "Die Nachrichten verlassen damit das verschlüsselte Funknetz und liegen lesbar im Postfach des Empfängers."),
+    h("form", { onsubmit: save }, h("div", { class: "grid" }, f("Empfängeradresse", F.to, true)),
+      h("h3", { style: "margin-top:22px" }, "Postfach für den Versand"),
+      h("div", { class: "grid" }, f("Mailserver-Benutzername", F.user), f("Passwort", F.pw), f("Absenderadresse", F.from, true), f("Postausgangsserver (SMTP)", F.host), f("Port (SSL/TLS)", F.port)),
+      h("div", { class: "acts" }, h("button", { class: "btn go" }, "Postfach speichern"),
+        h("button", { class: "btn", type: "button", id: "mailtest", onclick: act(() => api("mail/test", {})) }, "Testmail senden"), h("span", { class: "soft", id: "mailres", role: "status" }))));
+}
+let mailShown = "";
+function drawMail() {
+  const box = $("#mailch"); if (!box) return;
+  const m = S.meta.mail, key = JSON.stringify([S.meta.channels, m.channels]);
+  if (mailShown !== key || !box.firstChild) {
+    mailShown = key;
+    box.replaceChildren(...(S.meta.channels.length ? S.meta.channels.map(c => h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.channels.includes(c.conv),
+      onchange: act(async e => { const on = e.target.checked; try { await api("mail/channels", { conv: c.conv, active: on }); } catch (x) { e.target.checked = !on; throw x; } }) }), h("span", {}, c.name)))
+      : [h("p", { class: "soft" }, "Noch kein Kanal eingerichtet. Lege links unter Kanäle einen an.")]));
+  }
+  const n = m.channels.length, waiting = m.queued ? m.queued + (m.queued === 1 ? " Mail wartet" : " Mails warten") : "";
+  const text = !m.ready ? "Postfach noch nicht vollständig eingerichtet, es wird nichts verschickt" : m.paused ? "Versand angehalten: " + m.error : m.error ? m.error : !n ? "Kein Kanal aktiv" : n === 1 ? "1 Kanal aktiv" : n + " Kanäle aktiv";
+  const cls = m.paused ? "" : !m.ready || m.error || !n ? " wait" : " up";
+  $("#mailstate").replaceChildren(h("div", { class: "link" }, h("span", { class: "dot" + cls }), [text, waiting, m.sent && m.sent + (m.sent === 1 ? " Mail" : " Mails") + " verschickt, zuletzt " + ago(m.last)].filter(Boolean).join(" · ")));
+  $("#mailpw").placeholder = m.has_password ? "gespeichert" : "";
+  $("#mailtest").disabled = !m.ready || m.testing;
+  $("#mailres").textContent = m.testing ? "Testmail wird gesendet …" : m.test === "ok" ? "Testmail verschickt an " + m.to : m.test;
 }
 function ruleDialog(r = { enabled: true, source: "contacts", contains: "", action: "mesh", target: "", format: "json" }) {
   const opt = (v, t, sel) => h("option", { value: v, selected: v === sel }, t);

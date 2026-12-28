@@ -56,6 +56,25 @@ Eine Regel hat eine Quelle, optional einen Textfilter und ein Ziel:
 
 Unabhängig davon gibt „Als Repeater arbeiten“ fremde Pakete unverändert weiter und verbindet so LoRa und Netzwerk.
 
+## Mail
+
+Unter „Weiterleitungen“ im Abschnitt „Mail“ lassen sich Kanäle aktiv schalten. Jede dort eingehende Nachricht geht mit
+Text, Kanal, Absendername, Zeiten, Weg und Signalwerten an die Empfängeradresse. Eigene Nachrichten werden nicht verschickt.
+
+- Der Versand läuft per SMTP mit SSL/TLS und Anmeldung, üblicherweise über Port 465. STARTTLS (Port 587) wird nicht unterstützt.
+- Das Zertifikat des Mailservers muss gültig sein und zum eingetragenen Servernamen passen.
+- Das Passwort wird unter Windows mit DPAPI verschlüsselt in `mail.json` gespeichert, gebunden an das Windows-Konto.
+  Die lokale Schnittstelle gibt es nie heraus.
+- Ist der Server nicht erreichbar, warten die Mails (bis zu 1000) und werden später verschickt, auch nach einem Neustart.
+  Lehnt er die Anmeldung ab, hält der Versand an, bis das Postfach neu gespeichert wurde oder eine Testmail gelingt.
+
+Eine Datei `mail-voreinstellung.json` neben der `.exe` füllt die Felder beim ersten Start vor. Sie gehört nicht ins
+Repository und enthält kein Passwort:
+
+```json
+{"host":"mail.example.org","port":465,"user":"funk@example.org","from":"funk@example.org"}
+```
+
 ## Lokale Schnittstelle
 
 Programme auf demselben PC können Nachrichten senden. Der Server ist nur über `127.0.0.1` erreichbar und verlangt `application/json`.
@@ -88,6 +107,7 @@ Unter Linux läuft derselbe Test auch über zwei simulierte Funkmodems (`-DMESHC
 | `src/HostRadio.cpp`, `LanLink.cpp`, `KissLink.cpp` | Verbindungen. Eine neue Verbindungsart erbt von `Link` in `Radio.h` |
 | `src/HostMesh.*` | Anbindung an `BaseChatMesh` |
 | `src/Node.*` | Einstellungen, Verlauf, Weiterleitungen, Schnittstelle |
+| `src/Mailer.*`, `src/TlsSocket.*` | Mailversand über SMTP mit TLS |
 | `ui/index.html` | Oberfläche, wird in die `.exe` eingebettet |
 
 ## Updates aus dem Original übernehmen

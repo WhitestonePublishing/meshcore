@@ -23,6 +23,11 @@ static fs::path defaultDir() {
   const wchar_t* a = _wgetenv(L"APPDATA");
   return fs::path(a ? a : L".") / L"MeshCore Node";
 }
+static fs::path programDir() {
+  wchar_t p[1024];
+  DWORD n = GetModuleFileNameW(NULL, p, 1024);
+  return n > 0 && n < 1024 ? fs::path(p).parent_path() : fs::path(L".");
+}
 static void openUi(const std::string& url) {
   // Edge's app mode gives a plain window without browser controls; fall back to the default browser.
   if ((INT_PTR) ShellExecuteA(NULL, "open", "msedge.exe", ("--app=" + url).c_str(), NULL, SW_SHOWNORMAL) <= 32)
@@ -38,6 +43,7 @@ static fs::path defaultDir() {
   const char* h = getenv("HOME");
   return fs::path(h ? h : ".") / ".meshcore-node";
 }
+static fs::path programDir() { return "."; }
 static void openUi(const std::string&) {}
 static void fatal(const std::string& text) { std::cerr << text << std::endl; }
 #endif
@@ -101,6 +107,9 @@ static void serve(httplib::Server& s, Node& node, int port) {
   post("/api/contacts/reset-path", [&](const json& j) { node.resetPath(j); return json(); });
   post("/api/channels/remove", [&](const json& j) { node.removeChannel(j); return json(); });
   post("/api/rules/remove", [&](const json& j) { node.removeRule(j); return json(); });
+  post("/api/mail/settings", [&](const json& j) { node.saveMail(j); return json(); });
+  post("/api/mail/channels", [&](const json& j) { node.setMailChannel(j); return json(); });
+  post("/api/mail/test", [&](const json&) { node.testMail(); return json(); });
   post("/api/read", [&](const json& j) { node.markRead(j); return json(); });
 }
 
@@ -152,7 +161,7 @@ int main(int argc, char** argv) {
       fatal("Port " + std::to_string(port) + " ist belegt. Starte das Programm mit --port und einer anderen Nummer.");
       return 1;
     }
-    Node node(dir);
+    Node node(dir, programDir() / "mail-voreinstellung.json");
     serve(server, node, port);
     std::thread web([&] { server.listen_after_bind(); });
     std::cout << "MeshCore Node läuft: " << url << "\nZum Beenden dieses Fenster schließen." << std::endl;

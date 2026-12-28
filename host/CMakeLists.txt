@@ -31,7 +31,7 @@ target_compile_definitions(meshcore PUBLIC MAX_CONTACTS=1000 MAX_GROUP_CHANNELS=
 target_compile_options(meshcore PRIVATE -w)
 
 add_executable(meshcore-node
-  src/main.cpp src/Node.cpp src/HostMesh.cpp src/HostRadio.cpp src/LanLink.cpp src/KissLink.cpp src/SerialPort.cpp src/Webhook.cpp ${UI_HEADER})
+  src/main.cpp src/Node.cpp src/HostMesh.cpp src/HostRadio.cpp src/LanLink.cpp src/KissLink.cpp src/SerialPort.cpp src/Webhook.cpp src/Mailer.cpp src/TlsSocket.cpp ${UI_HEADER})
 target_include_directories(meshcore-node PRIVATE src third_party ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(meshcore-node PRIVATE meshcore)
 
@@ -39,10 +39,15 @@ if(WIN32)
   target_compile_definitions(meshcore PUBLIC _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(meshcore PUBLIC bcrypt)
   # Static runtime: the result is a single .exe without extra DLLs.
-  target_link_libraries(meshcore-node PRIVATE ws2_32 crypt32 winhttp setupapi shell32 -static)
+  target_link_libraries(meshcore-node PRIVATE ws2_32 secur32 crypt32 winhttp setupapi shell32 -static)
 else()
   find_package(Threads REQUIRED)
   target_link_libraries(meshcore-node PRIVATE Threads::Threads)
+  find_package(OpenSSL)       # only for sending mail
+  if(OPENSSL_FOUND)
+    target_compile_definitions(meshcore-node PRIVATE HAVE_OPENSSL)
+    target_link_libraries(meshcore-node PRIVATE OpenSSL::SSL)
+  endif()
 endif()
 
 option(MESHCORE_TESTS "Build the KISS modem simulator (not on Windows)" OFF)
