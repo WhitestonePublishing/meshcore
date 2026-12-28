@@ -66,14 +66,14 @@ static int reply(TlsSocket& s, std::string& text) {
 }
 
 // hard: how a permanent (5xx) answer to this command is to be treated
-static std::string command(TlsSocket& s, const std::string& line, int expect, MailResult hard, const char* what) {
+static std::string command(TlsSocket& s, const std::string& line, int expect, MailResult hard, const char* what, MailResult soft = MailResult::Temporary) {
   if (!line.empty()) s.write(line + "\r\n");
   std::string text;
   int code = reply(s, text);
   if (code / 100 != expect) {
     std::string flat = utf8Cut(text, 200);
     std::replace(flat.begin(), flat.end(), '\n', ' ');
-    throw SmtpError{ code / 100 == 5 ? hard : MailResult::Temporary, std::string(what) + " (" + std::to_string(code) + " " + flat + ")" };
+    throw SmtpError{ code / 100 == 5 ? hard : soft, std::string(what) + " (" + std::to_string(code) + " " + flat + ")" };
   }
   return text;
 }
@@ -96,13 +96,13 @@ static void deliver(const MailAccount& a, const Mail& m) {
     throw SmtpError{ MailResult::Setup, "Der Mailserver bietet keine unterstützte Anmeldung an" };
   }
   command(s, "MAIL FROM:<" + a.from + ">", 2, MailResult::Setup, "Absenderadresse abgelehnt");
-  command(s, "RCPT TO:<" + a.to + ">", 2, MailResult::Setup, "Empfängeradresse abgelehnt");
-  command(s, "DATA", 3, MailResult::Rejected, "Mail abgelehnt");
+  command(s, "RCPT TO:<" + a.to + ">", 2, MailResult::Rejected, "Empfängeradresse abgelehnt", MailResult::Deferred);
+  command(s, "DATA", 3, MailResult::Rejected, "Mail abgelehnt", MailResult::Deferred);
   std::string domain = a.from.substr(a.from.find('@') + 1);
   s.write("Date: " + mailDate(m.time) + "\r\nFrom: MeshCore <" + a.from + ">\r\nTo: <" + a.to + ">\r\nSubject: " + encodeSubject(m.subject)
         + "\r\nMessage-ID: <" + m.id + "@" + domain + ">\r\nAuto-Submitted: auto-generated\r\nMIME-Version: 1.0\r\n"
           "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" + base64(m.body, 76) + "\r\n");
-  command(s, ".", 2, MailResult::Rejected, "Mail abgelehnt");
+  command(s, ".", 2, MailResult::Rejected, "Mail abgelehnt", MailResult::Deferred);
   try { s.write("QUIT\r\n"); } catch (const TlsError&) {}     // already accepted
 }
 

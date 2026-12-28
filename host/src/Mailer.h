@@ -15,8 +15,9 @@ struct Mail { std::string subject, body, id; uint32_t time = 0; };
 enum class MailResult {
   Ok,
   Temporary,      // network or server busy: try again later
+  Deferred,       // this recipient or message was refused for now, others may still go out
   Setup,          // login, address or certificate problem: pointless until the settings change
-  Rejected        // the server refused this one message
+  Rejected        // the server refused this one message or its recipient
 };
 
 /** Delivers mails one after another over SMTP with TLS on its own thread. */

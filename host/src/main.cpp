@@ -110,8 +110,7 @@ static void serve(httplib::Server& s, Node& node, int port) {
   post("/api/channels/remove", [&](const json& j) { node.removeChannel(j); return json(); });
   post("/api/rules/remove", [&](const json& j) { node.removeRule(j); return json(); });
   post("/api/mail/settings", [&](const json& j) { node.saveMail(j); return json(); });
-  post("/api/mail/channels", [&](const json& j) { node.setMailChannel(j); return json(); });
-  post("/api/mail/test", [&](const json&) { node.testMail(); return json(); });
+  post("/api/mail/test", [&](const json& j) { node.testMail(j); return json(); });
   post("/api/read", [&](const json& j) { node.markRead(j); return json(); });
 }
 

@@ -61,15 +61,18 @@ Unabhängig davon gibt „Als Repeater arbeiten“ fremde Pakete unverändert we
 
 ## Mail
 
-Unter „Weiterleitungen“ lassen sich Kanäle und Direktnachrichten für Mail ankreuzen. Jede dort eingehende Nachricht geht mit
-Text, Kanal, Absendername, Zeiten, Weg und Signalwerten an die Empfängeradresse. Eigene Nachrichten werden nicht verschickt.
+Eine Weiterleitung kann an eine oder mehrere Mailadressen gehen, jeder Kanal also an andere Empfänger. Jede Adresse bekommt
+eine eigene Mail mit Text, Kanal, Absendername, Zeiten, Weg und Signalwerten. Eigene Nachrichten werden nicht verschickt.
+Das Postfach für den Versand steht unter „Einstellungen“.
 
 - Der Versand läuft per SMTP mit SSL/TLS und Anmeldung, üblicherweise über Port 465. STARTTLS (Port 587) wird nicht unterstützt.
 - Das Zertifikat des Mailservers muss gültig sein und zum eingetragenen Servernamen passen.
 - Das Passwort wird unter Windows mit DPAPI verschlüsselt in `mail.json` gespeichert, gebunden an das Windows-Konto.
   Die lokale Schnittstelle gibt es nie heraus.
-- Ist der Server nicht erreichbar, warten die Mails (bis zu 1000) und werden später verschickt, auch nach einem Neustart.
+- Ist der Server nicht erreichbar, warten die Mails (bis zu 2000) und werden später verschickt, auch nach einem Neustart.
   Lehnt er die Anmeldung ab, hält der Versand an, bis das Postfach neu gespeichert wurde oder eine Testmail gelingt.
+  Lehnt er nur eine Adresse ab, betrifft das nur diese.
+- Bis Version 1.2 gab es eine gemeinsame Empfängeradresse. Sie wird beim ersten Start in Weiterleitungen umgewandelt.
 
 Eine Datei `mail-voreinstellung.json` neben der `.exe` füllt die Felder beim ersten Start vor. Sie gehört nicht ins
 Repository und enthält kein Passwort:

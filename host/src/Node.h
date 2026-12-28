@@ -34,8 +34,7 @@ public:
   void removeRule(const json& req);
   void markRead(const json& req);
   void saveMail(const json& req);
-  void setMailChannel(const json& req);
-  void testMail();
+  void testMail(const json& req);
 
 private:
   struct Message { uint64_t id, rev; std::string conv, sender, text, status, link; bool out; uint32_t time, sender_time; int hops; bool has_signal; float snr, rssi; std::vector<std::string> path; json fwd; };
@@ -54,17 +53,18 @@ private:
   void onAck(uint32_t ack);
   uint64_t sendText(const std::string& conv, const std::string& text);
   bool transmit(Pending& p);
+  bool ruleMatches(const json& rule, const Message& m);
   void runRules(const Message& m);
+  void migrateMail();
   // Forwarding state shown per message. kind: mail|web|mesh, state: wait|ok|error, "" removes the entry
   void setForward(uint64_t id, const std::string& kind, const std::string& target, const std::string& state);
   void ruleResult(const std::string& id, const std::string& error);
   bool mailReady();
-  bool mailActive(const std::string& conv);
-  MailAccount mailAccount();
+  MailAccount mailAccount(const std::string& to);
   Mail composeMail(const Message& m);
-  void queueMail(const Message& m);
+  void queueMail(uint64_t id, const std::string& rule, const std::string& addresses);
   void pumpMail();
-  void saveMailState();                          // mail.json: account, channels, unsent message ids
+  void saveMailState();                          // mail.json: account and unsent mails
   json mailStatus();
   static std::string channelConv(const uint8_t* secret);
   int channelIndex(const std::string& conv);
@@ -89,7 +89,8 @@ private:
   bool _contacts_dirty = false;
   unsigned long _contacts_at = 0, _next_advert = 0;
   json _mail;
-  std::deque<uint64_t> _mail_queue;
+  struct QueuedMail { uint64_t id; std::string to, rule; int tries; unsigned long next; };
+  std::deque<QueuedMail> _mail_queue;            // one entry per message and address
   bool _mail_busy = false, _mail_testing = false, _mail_paused = false;
   int _mail_tries = 0;
   unsigned long _mail_next = 0;

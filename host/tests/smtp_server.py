@@ -48,7 +48,9 @@ class Handler(socketserver.BaseRequestHandler):
                 ok = (user, pw) == (srv.user, srv.password)
                 say("235 ok" if ok else "535 authentication failed")
             elif u.startswith("MAIL"): sender = l; say("250 ok" if ok else "530 login first")
-            elif u.startswith("RCPT"): to = l; say("250 ok")
+            elif u.startswith("RCPT"):
+                to = l
+                say("550 no such user" if "<unbekannt@" in l else "451 greylisted" if "<spaeter@" in l else "250 ok")
             elif u == "DATA":
                 say("354 go"); data = []
                 while (x := line()) != ".": data.append(x)
