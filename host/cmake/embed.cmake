@@ -1,6 +1,7 @@
 # cmake -DDIR=ui -DOUT=ui_files.h -P embed.cmake : turns the UI files into one C++ header
 set(FILES "/|index.html|text/html" "/archivo.woff2|archivo.woff2|font/woff2" "/logo.webp|logo.webp|image/webp"
-          "/mark.webp|mark.webp|image/webp" "/favicon.png|favicon.png|image/png")
+          "/mark.webp|mark.webp|image/webp" "/favicon.png|favicon.png|image/png"
+          "/leaflet.js|leaflet.js|text/javascript" "/leaflet.css|leaflet.css|text/css")
 set(data "")
 set(table "")
 set(n 0)

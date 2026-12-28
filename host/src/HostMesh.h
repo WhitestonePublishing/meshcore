@@ -51,6 +51,8 @@ public:
 
   bool repeat = false;          // forward packets of others (acts as a repeater / LAN<->LoRa bridge)
   int max_hops = 8;
+  bool send_position = false;   // include lat/lon in our adverts, readable for everyone
+  double lat = 0, lon = 0;
   float duty_cycle = 0.10f;
   bool importing = false;       // a contact link is being processed, nothing came over the air
 
@@ -90,6 +92,9 @@ protected:
   uint32_t calcDirectTimeoutMillisFor(uint32_t t, uint8_t path_len) const override { return 4000 + (6 * t + 250) * ((path_len & 63) + 1); }
 
 private:
+  mesh::Packet* selfAdvert(const std::string& name) {
+    return send_position ? createSelfAdvert(name.c_str(), lat, lon) : createSelfAdvert(name.c_str());
+  }
   static std::vector<std::string> pathHashes(const uint8_t* path, uint8_t path_len);
   void heard(const ContactInfo& c, const uint8_t* path, uint8_t path_len);
   void log(const char* dir, mesh::Packet* p, int len);

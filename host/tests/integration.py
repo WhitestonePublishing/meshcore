@@ -268,6 +268,37 @@ try:
     check(alias() == "Jürgen vom Turm" and a.contact("Jürgen") == ja, "display name is stored beside the device name")
     a.post("/api/contacts/alias", ok=False, conv=ja, alias="x" * 61)
     a.post("/api/contacts/alias", ok=False, conv=key, alias="Kanal")
+    # contacts by public key
+    pk = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    a.post("/api/contacts/add", key=" " + pk.upper()[:32] + " " + pk[32:], name="Von Hand", type=2)
+    c4 = next(x for x in a.up()["meta"]["contacts"] if x["conv"] == "c:" + pk)
+    check(c4["name"] == "Von Hand" and c4["type"] == 2, "contact added by public key")
+    for bad in (dict(key=pk, name="Doppelt"), dict(key=pk[:-1], name="kurz"), dict(key=pk[:-1] + "g", name="x"), dict(key="9cd8fcf22a47333b591d96a2b848b73f457b1bb1a3ea2453a885f9e5787765b1", name="kein Punkt"), dict(key=a.up()["meta"]["public_key"], name="ich"), dict(key="3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", name=""), dict(key="3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", name="x", type=9)):
+        a.post("/api/contacts/add", ok=False, **bad)
+    a.post("/api/contacts/remove", conv="c:" + pk)
+    bpk = b.up()["meta"]["public_key"]
+    a.post("/api/contacts/remove", conv=ja)
+    a.post("/api/contacts/add", key=bpk, name="Jürgen von Hand")
+    if not b.contact("Anna"): b.post("/api/contacts/add", key=a.up()["meta"]["public_key"], name="Anna")
+    a.post("/api/send", to=ja, text="über den Schlüssel")
+    until(lambda: a.msg("über den Schlüssel", status="delivered"), "message to a contact added by key")
+    # own position
+    pos = lambda n, name: next((x.get("pos") for x in n.up()["meta"]["contacts"] if x["name"] == name), None)
+    a.post("/api/settings", ok=False, position={"enabled": True})
+    a.post("/api/settings", ok=False, position={"enabled": True, "lat": 91, "lon": 0})
+    b.post("/api/settings", position={"enabled": False, "lat": 50.43712, "lon": 8.67123})
+    time.sleep(1.2); b.post("/api/advert")
+    until(lambda: a.contact("Jürgen") == ja, "advert replaces the name given by hand")
+    check(pos(a, "Jürgen") is None, "position stays private until switched on")
+    b.post("/api/settings", position={"enabled": True, "lat": 50.43712, "lon": 8.67123, "decimals": 5})
+    time.sleep(1.2); b.post("/api/advert")
+    near = lambda p, q: p and all(abs(x - y) < 2e-6 for x, y in zip(p, q))
+    until(lambda: near(pos(a, "Jürgen"), (50.43712, 8.67123)), "position is transmitted")
+    a.post("/api/contacts/alias", conv=ja, alias="Jürgen vom Turm")      # went away with the contact
+    b.post("/api/settings", position={"enabled": True, "lat": 50.43712, "lon": 8.67123, "decimals": 2})
+    time.sleep(1.2); b.post("/api/advert")
+    until(lambda: near(pos(a, "Jürgen"), (50.44, 8.67)), "position is rounded")
+    check(b.up()["meta"]["settings"]["position"]["lat"] == 50.43712, "exact position stays local")
     m = max(a.up()["messages"], key=lambda m: m["id"] if not m["out"] else 0)
     a.post("/api/read", items={m["conv"]: m["id"], "ch:unknown": 1})
     check(a.up()["meta"]["read"] == {m["conv"]: m["id"]}, "read marks")

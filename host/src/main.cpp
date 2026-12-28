@@ -48,6 +48,15 @@ static void openUi(const std::string&) {}
 static void fatal(const std::string& text) { std::cerr << text << std::endl; }
 #endif
 
+// "https://tile.example.org/{z}/{x}/{y}.png" -> "https://tile.example.org"
+static std::string origin(const std::string& url) {
+  auto p = url.find('/', 8);
+  std::string o = url.substr(0, p);
+  bool ok = url.rfind("https://", 0) == 0 && p != std::string::npos
+         && o.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:/") == std::string::npos;
+  return ok ? o : "";
+}
+
 static void serve(httplib::Server& s, Node& node, int port) {
   using httplib::Request; using httplib::Response;
   // Only this PC may use the API: the server binds to 127.0.0.1, the Host check stops DNS rebinding,
@@ -64,7 +73,7 @@ static void serve(httplib::Server& s, Node& node, int port) {
   });
   s.set_payload_max_length(64 * 1024);
   s.set_default_headers({ {"X-Content-Type-Options", "nosniff"}, {"X-Frame-Options", "DENY"}, {"Cache-Control", "no-store"},
-    {"Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'"} });
+    {"Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' data: " + origin(node.tileUrl())} });
 
   for (auto& f : UI_FILES)
     s.Get(f.path, [&f](const Request&, Response& r) { r.set_content((const char*) f.data, f.size, f.type); });
@@ -103,6 +112,7 @@ static void serve(httplib::Server& s, Node& node, int port) {
   post("/api/channels", [&](const json& j) { return node.addChannel(j); });
   post("/api/rules", [&](const json& j) { return node.saveRule(j); });
   post("/api/settings", [&](const json& j) { node.saveSettings(j); return json(); });
+  post("/api/contacts/add", [&](const json& j) { return node.addContact(j); });
   post("/api/contacts/import", [&](const json& j) { node.importCard(j); return json(); });
   post("/api/contacts/remove", [&](const json& j) { node.removeContact(j); return json(); });
   post("/api/contacts/reset-path", [&](const json& j) { node.resetPath(j); return json(); });

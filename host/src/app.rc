@@ -3,8 +3,8 @@
 1 ICON "app.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,3,1,0
-PRODUCTVERSION 1,3,1,0
+FILEVERSION 1,4,0,0
+PRODUCTVERSION 1,4,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -15,8 +15,8 @@ BEGIN
       VALUE "CompanyName", L"Whitestone Publishing UG (haftungsbeschr\x00E4nkt)"
       VALUE "FileDescription", "MeshCore Node"
       VALUE "ProductName", "MeshCore Node"
-      VALUE "ProductVersion", "1.3.1"
-      VALUE "FileVersion", "1.3.1"
+      VALUE "ProductVersion", "1.4.0"
+      VALUE "FileVersion", "1.4.0"
       VALUE "OriginalFilename", "meshcore-node.exe"
       VALUE "InternalName", "meshcore-node"
     END

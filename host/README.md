@@ -133,6 +133,12 @@ Schlüssel, meist eines. Die Karte ordnet sie bekannten Repeatern und Räumen zu
 sind einzelne Fehlzuordnungen möglich. Unter „Namen kürzen“ lassen sich Wortteile wie `DE-HE-` angeben, die die Karte
 weglässt (`hide_parts` in `config.json`). Eigene Anzeigenamen für Kontakte stehen dort unter `aliases`.
 
+## Position
+
+Unter „Einstellungen“ lässt sich der Standort des Nodes festlegen, auf Wunsch gerundet. Er geht nur dann mit Ankündigungen und
+im Kontakt-Link raus, wenn das eingeschaltet ist, und ist für alle lesbar. Die Auswahlkarte lädt Bilder von OpenStreetMap; ein
+anderer Kartendienst lässt sich in `config.json` mit `tile_url` eintragen (`https://…/{z}/{x}/{y}.png`, danach neu starten).
+
 ## Noch nicht enthalten
 
-Anmeldung an Raum-Servern, Fernverwaltung von Repeatern, Telemetrie und Landkarte.
+Anmeldung an Raum-Servern, Fernverwaltung von Repeatern, Telemetrie.

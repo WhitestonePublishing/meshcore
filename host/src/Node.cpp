@@ -1,6 +1,9 @@
 #include <fstream>
 #include "Node.h"
 #include "base64.hpp"
+extern "C" {
+#include <ge.h>
+}
 
 namespace fs = std::filesystem;
 
@@ -225,6 +228,7 @@ void Node::applySettings() {
   _mesh->repeat = _cfg.value("repeat", false);
   _mesh->max_hops = _cfg.value("max_hops", 8);
   _next_advert = millis() + 60000;
+  applyPosition();
 
   for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
     ChannelDetails d{};
@@ -474,6 +478,7 @@ json Node::updates(uint64_t since) {
       auto h = _heard.find(toHex(c.id.pub_key, 32));
       std::string alias = str(aliases, toHex(c.id.pub_key, 32).c_str());
       if (!alias.empty()) cs.back()["alias"] = alias;
+      if (c.gps_lat || c.gps_lon) cs.back()["pos"] = { c.gps_lat / 1e6, c.gps_lon / 1e6 };
       if (h != _heard.end()) cs.back()["heard"] = heardJson(h->second.how, h->second.time);
     });
     for (auto& c : _cfg["channels"]) {
@@ -488,6 +493,7 @@ json Node::updates(uint64_t since) {
       rules.push_back(x);
     }
     json s = _cfg;
+    s["tile_url"] = tileUrl();
     s.erase("channels"); s.erase("rules"); s.erase("read"); s.erase("aliases");
     r["meta"] = { {"public_key", _pubkey}, {"contacts", cs}, {"channels", chs}, {"rules", rules}, {"settings", s}, {"mail", mailStatus()}, {"read", _cfg.value("read", json::object())} };
   }
@@ -545,6 +551,44 @@ void Node::importCard(const json& q) {
   _mesh->loop();        // the core processes it like a received advert, including the signature check
   _mesh->importing = false;
   if (count() == before && _meta_rev == rev) throw UserError("Der Kontakt ist schon bekannt oder der Link ist ungültig");
+}
+
+// Adds a contact whose public key was passed on some other way. It is not verified by an advert yet.
+json Node::addContact(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  std::string hex, name = trim(str(q, "name"));
+  for (char c : str(q, "key")) if (!isspace((unsigned char) c)) hex += c;
+  std::vector<uint8_t> key;
+  if (!fromHex(hex, key) || key.size() != PUB_KEY_SIZE) throw UserError("Der öffentliche Schlüssel muss aus 64 Zeichen bestehen (0 bis 9, A bis F)");
+  ge_p3 point;
+  if (ge_frombytes_negate_vartime(&point, key.data()) != 0 || std::all_of(key.begin(), key.end(), [](uint8_t b) { return b == 0; }))
+    throw UserError("Das ist kein gültiger öffentlicher Schlüssel. Bitte auf Tippfehler prüfen.");
+  if (toHex(key.data(), key.size()) == _pubkey) throw UserError("Das ist dein eigener Schlüssel");
+  if (auto c = _mesh->lookupContactByPubKey(key.data(), PUB_KEY_SIZE)) throw UserError(std::string("Diesen Kontakt gibt es schon: ") + c->name);
+  if (name.empty() || name.size() > 31 || mesh::validUtf8PrefixLength(name.c_str(), name.size()) != name.size() || std::any_of(name.begin(), name.end(), [](unsigned char x) { return x < 32; }))
+    throw UserError("Der Name muss 1 bis 31 Zeichen lang sein (Umlaute zählen doppelt)");
+  ContactInfo ci{};
+  ci.id = mesh::Identity(key.data());
+  StrHelper::strncpy(ci.name, name.c_str(), sizeof(ci.name));
+  ci.type = (uint8_t) num(q, "type", ADV_TYPE_CHAT, ADV_TYPE_CHAT, ADV_TYPE_SENSOR, "Die Art");
+  ci.out_path_len = OUT_PATH_UNKNOWN;       // the first message floods and learns the route
+  if (!_mesh->addContact(ci)) throw UserError("Es ist kein Platz für weitere Kontakte");
+  saveContacts();
+  _meta_rev = ++_rev;
+  return { {"conv", "c:" + toHex(key.data(), key.size())} };
+}
+
+std::string Node::tileUrl() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  return str(_cfg, "tile_url", "https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+}
+
+void Node::applyPosition() {
+  json p = _cfg.value("position", json::object());
+  double f = pow(10.0, p.value("decimals", 5));
+  _mesh->send_position = p.value("enabled", false);
+  _mesh->lat = round(p.value("lat", 0.0) * f) / f;
+  _mesh->lon = round(p.value("lon", 0.0) * f) / f;
 }
 
 void Node::saveSettings(const json& q) {
@@ -608,6 +652,16 @@ void Node::saveSettings(const json& q) {
     }
     c["hide_parts"] = parts;
   }
+  if (q.contains("position") && q["position"].is_object()) {
+    auto& s = q["position"];
+    json p = { {"enabled", flag(s, "enabled", false)}, {"decimals", (int) num(s, "decimals", 5, 2, 5, "Die Genauigkeit")} };
+    bool set = s.contains("lat") && s["lat"].is_number() && s.contains("lon") && s["lon"].is_number();
+    if (set) {
+      p["lat"] = num(s, "lat", 0, -90, 90, "Der Breitengrad");
+      p["lon"] = num(s, "lon", 0, -180, 180, "Der Längengrad");
+    } else if (p["enabled"]) throw UserError("Bitte erst eine Position auswählen");
+    c["position"] = p;
+  }
   if (q.contains("theme")) {
     std::string t = str(q, "theme");
     if (t != "auto" && t != "light" && t != "dark") throw UserError("Unbekannte Darstellung");
@@ -617,6 +671,7 @@ void Node::saveSettings(const json& q) {
   _cfg = c;
   save();
   if (links) applySettings();
+  applyPosition();
   _mesh->repeat = _cfg["repeat"];
   _mesh->max_hops = _cfg["max_hops"];
   _meta_rev = ++_rev;

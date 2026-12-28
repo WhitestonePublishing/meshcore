@@ -24,6 +24,8 @@ public:
   json advert(const json& req);
   json card();
   void importCard(const json& req);
+  json addContact(const json& req);
+  std::string tileUrl();
   void saveSettings(const json& req);
   json addChannel(const json& req);
   void removeChannel(const json& req);
@@ -43,6 +45,7 @@ private:
 
   static json toJson(const Message& m);
   void applySettings();
+  void applyPosition();
   void save();                                   // config.json
   void saveContacts();
   void append(const Message& m);

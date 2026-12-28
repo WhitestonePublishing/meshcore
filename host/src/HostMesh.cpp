@@ -13,14 +13,14 @@ void HostMesh::forEachContact(const std::function<void(const ContactInfo&)>& f) 
 }
 
 bool HostMesh::sendAdvert(const std::string& name, bool flood) {
-  auto pkt = createSelfAdvert(name.c_str());
+  auto pkt = selfAdvert(name);
   if (!pkt) return false;
   if (flood) sendFlood(pkt); else sendZeroHop(pkt);
   return true;
 }
 
 std::string HostMesh::businessCard(const std::string& name) {
-  auto pkt = createSelfAdvert(name.c_str());
+  auto pkt = selfAdvert(name);
   if (!pkt) return "";
   pkt->header |= ROUTE_TYPE_FLOOD;
   uint8_t buf[MAX_TRANS_UNIT + 1];

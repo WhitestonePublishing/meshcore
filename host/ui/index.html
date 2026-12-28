@@ -108,8 +108,11 @@ input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var
 #aside form { padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 #parts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } #parts:empty { display: none; } #parts .btn { min-height: 34px; padding: 0 10px; }
 #side ol { margin: 8px 0 18px; padding-left: 22px; } dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 18px; } dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; }
+.wave { fill: none; stroke: var(--ink); stroke-width: 3; opacity: .55; }
 .legend { position: absolute; left: 16px; bottom: 10px; right: 16px; font-size: 13.5px; color: var(--soft); }
 
+#map { height: 420px; margin-top: 14px; border: 1px solid var(--field); border-radius: 4px; z-index: 0; font: inherit; }
+.pin { border-radius: 50%; background: var(--brand); border: 4px solid #fff; box-shadow: 0 0 0 3px var(--text); }
 .help { display: grid; grid-template-columns: 210px minmax(0, 720px); gap: 48px; padding: 26px 32px 60px; }
 .help nav { position: sticky; top: 26px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
 .help nav button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 4px; } .help nav button:hover { background: var(--tint); }
@@ -117,7 +120,8 @@ input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var
 .dev { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: center; } .dev img { width: 100%; height: auto; background: #fff; border-radius: 4px; border: 1px solid var(--line); padding: 8px; }
 address { font-style: normal; }
 
-dialog { background: var(--bg); color: var(--text); border: 1px solid var(--field); border-radius: 6px; padding: 22px 24px 24px; width: min(540px, 94vw); }
+dialog h3 { font-size: 16.5px; }
+dialog { max-height: 92vh; background: var(--bg); color: var(--text); border: 1px solid var(--field); border-radius: 6px; padding: 22px 24px 24px; width: min(540px, 94vw); }
 dialog::backdrop { background: rgba(0, 0, 0, .5); }
 dialog h2 { margin-bottom: 12px; }
 .box { background: var(--tint); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; overflow: auto; overflow-wrap: anywhere; user-select: all; max-height: 130px; font-family: Consolas, monospace; font-size: 13.5px; }
@@ -167,7 +171,8 @@ dialog h2 { margin-bottom: 12px; }
 <li><strong>Linien:</strong> Je dicker, desto besser der Empfang. Messen lässt sich nur die letzte Strecke zu dir. Gestrichelte Linien laufen über das Netzwerk statt über Funk.</li>
 <li><strong>Auswahl:</strong> Ein Klick auf ein Gerät hebt den Weg hervor und zeigt rechts die Einzelheiten.</li>
 <li><strong>Namen kürzen:</strong> Trage rechts Wortteile ein, die in den Namen auf der Karte wegfallen sollen, zum Beispiel „DE-HE-“ oder „DE-BY-“. Groß- und Kleinschreibung ist egal. Ein Klick auf einen eingetragenen Wortteil zeigt ihn wieder an. Der volle Name erscheint, wenn du mit der Maus auf ein Gerät zeigst.</li>
-<li><strong>Große Netze:</strong> Oben stellst du ein, wie viele Geräte und welcher Zeitraum gezeigt werden. Sind es viele, stehen Namen nur an wichtigen Repeatern. Die übrigen erscheinen, wenn du mit der Maus darauf zeigst.</li></ul>
+<li><strong>Aktualisieren:</strong> Oben wählst du den Zeitraum, von den letzten 4 Stunden bis zur ganzen Zeit, und wie viele Geräte höchstens gezeigt werden. Ein Klick auf „Aktualisieren“ übernimmt die Auswahl und baut die Karte neu auf. Die Animation entfällt, wenn in Windows die Animationseffekte ausgeschaltet sind.</li>
+<li><strong>Große Netze:</strong> Sind es viele, stehen Namen nur an wichtigen Repeatern. Die übrigen erscheinen, wenn du mit der Maus darauf zeigst.</li></ul>
 <p>Pakete nennen Repeater nur mit einem kurzen Teil ihres Schlüssels. In großen Netzen kann eine Zuordnung deshalb im Einzelfall falsch sein.</p></section>
 
 <section id="h-fwd"><h2>Weiterleitungen</h2>
@@ -190,7 +195,8 @@ dialog h2 { margin-bottom: 12px; }
 <ul><li><strong>Offene Kanäle:</strong> „Public“ und Namen mit #, zum Beispiel #hamburg. Jeder kann mitlesen, der den Namen kennt.</li>
 <li><strong>Eigene Kanäle:</strong> Lässt du das Schlüsselfeld leer, entsteht ein neuer geheimer Schlüssel. Gib ihn nur an Personen weiter, die mitlesen dürfen. Zum Beitreten trägst du einen erhaltenen Schlüssel ein.</li>
 <li><strong>Absender in Kanälen:</strong> Der Name ist frei wählbar und wird nicht geprüft. Nur bei Direktnachrichten ist der Absender gesichert.</li>
-<li><strong>Kontakte</strong> erscheinen von selbst, sobald sich ein Gerät ankündigt. Mit einem Kontakt-Link (meshcore://…) kannst du sie auch von Hand hinzufügen und dich selbst weitergeben.</li>
+<li><strong>Kontakte</strong> erscheinen von selbst, sobald sich ein Gerät ankündigt. Unter „Kontakt hinzufügen“ kannst du sie auch von Hand anlegen, mit ihrem öffentlichen Schlüssel oder einem Kontakt-Link (meshcore://…). Dort findest du auch deinen eigenen Schlüssel und Link.</li>
+<li><strong>Beide Seiten nötig:</strong> Wer deine Direktnachrichten lesen soll, muss auch dich als Kontakt haben. Meldet sich ein Gerät, das du von Hand angelegt hast, übernimmt die App seinen angekündigten Namen.</li>
 <li><strong>Anzeigename:</strong> Unter „Details“ gibst du einem Kontakt einen eigenen Namen. Er steht in allen Listen und auf der Karte zusätzlich zum Gerätenamen. Er gilt nur auf diesem PC, das Gerät und andere erfahren ihn nicht. In Kanälen erscheint er, wenn der Absendername zu genau einem Kontakt passt. Das ist kein Beweis, dass die Nachricht wirklich von ihm stammt.</li>
 <li><strong>Weg verwerfen:</strong> Hilft, wenn Nachrichten an einen Kontakt nicht mehr ankommen. Die nächste Nachricht sucht einen neuen Weg.</li></ul></section>
 
@@ -201,6 +207,7 @@ dialog h2 { margin-bottom: 12px; }
 
 <section id="h-set"><h2>Einstellungen</h2>
 <ul><li><strong>Darstellung:</strong> Akzentfarbe Grün, Rot, Blau, Gelb oder ein eigener Hexcode, dazu helle oder dunkle Oberfläche. Schriftfarben passen sich an, damit alles lesbar bleibt.</li>
+<li><strong>Position:</strong> Standort deines Nodes, eingetippt oder auf der Karte gewählt. Er wird nur gesendet, wenn du es einschaltest, und zwar mit jeder Ankündigung und in deinem Kontakt-Link. Mit „Genauigkeit“ kannst du ihn runden. Beim Öffnen der Karte ruft die App Kartenbilder von OpenStreetMap ab, dabei erfährt der Dienst deine Internetadresse und den angesehenen Ausschnitt.</li>
 <li><strong>Mailpostfach:</strong> Zugangsdaten für den Mailversand, siehe oben.</li>
 <li><strong>LoRa-Funk:</strong> Wähle den Anschluss deines Geräts mit KISS-Modem-Firmware. Frequenz, Bandbreite und Spreizfaktor müssen im ganzen Netz gleich sein.</li>
 <li><strong>Höchste Sendezeit:</strong> Begrenzt, wie viel Prozent einer Stunde gesendet wird. Im voreingestellten europäischen Band sind höchstens 10 % üblich. Für die Einhaltung der Funkregeln bist du als Betreiber verantwortlich.</li>
@@ -216,7 +223,7 @@ dialog h2 { margin-bottom: 12px; }
 <section id="h-data"><h2>Daten und Lizenzen</h2>
 <p>Alle Daten liegen auf diesem PC unter <strong>%APPDATA%\MeshCore Node</strong>. Die Datei identity.json enthält deinen privaten Schlüssel. Sichere sie und gib sie nie weiter. Nachrichten und Kontakte sind dort nicht verschlüsselt.</p>
 <p>Programme auf diesem PC können über die lokale Schnittstelle Nachrichten senden, ein Beispiel steht unter „Weiterleitungen“.</p>
-<p>MeshCore Node baut auf MeshCore auf (MIT-Lizenz, github.com/meshcore-dev/MeshCore) und verwendet cpp-httplib, JSON for Modern C++ und Crypto (MIT) sowie die Schrift Archivo (SIL Open Font License).</p></section>
+<p>MeshCore Node baut auf MeshCore auf (MIT-Lizenz, github.com/meshcore-dev/MeshCore) und verwendet cpp-httplib, JSON for Modern C++ und Crypto (MIT), Leaflet (BSD-2-Clause) sowie die Schrift Archivo (SIL Open Font License). Kartendaten: © OpenStreetMap-Mitwirkende.</p></section>
 </template>
 <script>
 "use strict";
@@ -448,10 +455,12 @@ function messageDialog(id) {
 // ---- Network map ----
 function pageNet(root) {
   S.node = S.node && find(S.node) ? S.node : null;
-  root.replaceChildren(h("div", { class: "bar" }, h("h1", { id: "netname", style: "margin-right:auto" }), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Gehört in", h("select", { style: "width:auto", onchange: e => { S.age = +e.target.value; drawNet(); } }, [[1, "den letzten 24 Stunden"], [7, "den letzten 7 Tagen"], [36500, "der ganzen Zeit"]].map(([v, t]) => h("option", { value: String(v), selected: v === S.age }, t)))), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Höchstens", h("select", { style: "width:auto", onchange: e => { S.max = +e.target.value; drawNet(); } }, [40, 100, 250].map(v => h("option", { value: String(v), selected: v === S.max }, v + " Geräte")))), h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")),
+  root.replaceChildren(h("div", { class: "bar" }, h("h1", { id: "netname", style: "margin-right:auto" }), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Gehört in", h("select", { id: "age", style: "width:auto", onchange: pending }, [[4 / 24, "den letzten 4 Stunden"], [1, "den letzten 24 Stunden"], [7, "den letzten 7 Tagen"], [36500, "der ganzen Zeit"]].map(([v, t]) => h("option", { value: String(v), selected: v === S.age }, t)))), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Höchstens", h("select", { id: "max", style: "width:auto", onchange: pending }, [40, 100, 250].map(v => h("option", { value: String(v), selected: v === S.max }, v + " Geräte")))), h("button", { class: "btn", id: "again", onclick: () => { S.age = +$("#age").value; S.max = +$("#max").value; pending(); drawNet(true); } }, "Aktualisieren"), h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")),
     h("div", { class: "net" }, h("div", { id: "stage" }), h("aside", { id: "aside", "aria-label": "Einzelheiten" }, shortPanel(), h("div", { id: "side" }))));
-  drawNet();
+  drawNet(true);
 }
+// Changed filters wait for the button, which then stands out.
+function pending() { $("#again").classList.toggle("go", +$("#age").value !== S.age || +$("#max").value !== S.max); }
 function shortPanel() {
   const input = h("input", { id: "part", maxlength: "200", autocomplete: "off", spellcheck: false, placeholder: "z. B. DE-HE-" }), parts = h("div", { id: "parts" });
   const save = list => api("settings", { hide_parts: list }).then(poll).then(drawParts);
@@ -489,12 +498,13 @@ function graph() {
   (function place(x, from, to) { x.ang = (from + to) / 2; let a = from; for (const k of x.kids) { const w = (to - from) * k.leaves / x.leaves; place(k, a, a + w); a += w; } })(me, -Math.PI * .75, Math.PI * 1.25);
   return { list: order, edges: [...edges.values()], nodes, total: heard.length, max: Math.max(1, ...order.map(x => x.depth)) };
 }
-function drawNet() {
+function drawNet(build) {
   const g = graph(), st = $("#stage"), W = st.clientWidth, H = st.clientHeight, others = g.list.length - 1;
   $("#netname").textContent = others ? plural(others, "Gerät im Netz", "Geräte im Netz") : "Netz";
   if (S.node && !g.nodes.has(S.node) && !find(S.node)) S.node = null;
   drawSide(g);
   drawParts();
+  if (build) { delete shown.net; S.anim = 0; } else if (performance.now() < S.anim) return;      // do not interrupt the build-up, it redraws at its end
   const old = x => x.time && Date.now() / 1000 - x.time > 86400;
   if (!changed("net", st, [g.list.map(x => [x.id, x.name, x.alias, x.type, x.up?.id, old(x)]), S.meta.settings.hide_parts, g.edges, S.node, W, H])) return;
   if (!others) return st.replaceChildren(h("div", { style: "position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px" }, h("h2", {}, "Noch kein Gerät gehört"), h("p", { class: "soft", style: "max-width:420px;margin-top:8px" }, "Die Karte füllt sich, sobald sich andere MeshCore-Geräte ankündigen oder dir schreiben.")));
@@ -518,8 +528,23 @@ function drawNet() {
   }
   st.className = dense ? "dense" : "";
   st.replaceChildren(svg, ...names, ...g.list.map(x => { const [l, t] = pos(x); return h("button", { class: "node" + (x.me ? " me" : "") + (x.type === 2 || x.type === 3 || x.unk && !x.me ? " rep" : "") + (x.unk && !x.me ? " unk" : "") + (old(x) ? " old" : "") + (x.kids.length > 2 ? " hub" : ""), style: `left:${l}px;top:${t}px`, "aria-pressed": String(S.node === x.id), "aria-label": x.alias ? x.alias + " (" + x.name + ")" : x.name, title: x.alias ? x.alias + " (" + x.name + ")" : x.name,
-    onclick: () => { S.node = S.node === x.id || x.me ? null : x.id; drawNet(); } }, h("b", { "aria-hidden": "true" }, x.me ? "Du" : x.unk ? "?" : [...(x.alias || brief(x.name))][0].toUpperCase()), !x.me && h("span", { "aria-hidden": "true" }, x.alias ? [x.alias, h("small", {}, brief(x.name))] : x.unk ? x.name : brief(x.name))); }),
+    onclick: () => { S.node = S.node === x.id || x.me ? null : x.id; S.anim = 0; drawNet(); } }, h("b", { "aria-hidden": "true" }, x.me ? "Du" : x.unk ? "?" : [...(x.alias || brief(x.name))][0].toUpperCase()), !x.me && h("span", { "aria-hidden": "true" }, x.alias ? [x.alias, h("small", {}, brief(x.name))] : x.unk ? x.name : brief(x.name))); }),
     h("div", { class: "legend" }, "Dicke Linie: guter Empfang. Gestrichelte Linie: Netzwerk. Quadrat: Repeater." + (g.total > S.max ? " Gezeigt werden die " + S.max + " zuletzt gehörten von " + g.total + " Geräten." : "")));
+  if (build) grow(st, svg, g, cx, cy, rx, ry);
+}
+// Builds the map up as a circle that opens from the centre; devices appear as it reaches them.
+function grow(st, svg, g, cx, cy, rx, ry) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !svg.animate) return;
+  const D = 700 + 350 * Math.min(g.max, 4), at = d => D * d / g.max;
+  svg.animate([{ clipPath: `ellipse(0px 0px at ${cx}px ${cy}px)` }, { clipPath: `ellipse(${rx + 6}px ${ry + 6}px at ${cx}px ${cy}px)` }], { duration: D });
+  const over = s("svg", { "aria-hidden": "true", style: "pointer-events:none" }), wave = s("ellipse", { cx, cy, rx, ry, class: "wave", "vector-effect": "non-scaling-stroke", style: `transform-origin:${cx}px ${cy}px` });
+  over.append(wave);
+  st.append(over);
+  wave.animate([{ transform: "scale(0)" }, { transform: "scale(1)", opacity: .55, offset: .85 }, { transform: "scale(1.06)", opacity: 0 }], { duration: D * 1.15, fill: "forwards" }).onfinish = () => over.remove();
+  st.querySelectorAll(".node").forEach((e, i) => e.animate([{ opacity: 0, transform: "scale(.2)" }, { opacity: 1, transform: "scale(1.15)", offset: .7 }, { opacity: 1, transform: "none" }], { duration: 380, delay: Math.max(0, at(g.list[i].depth) - 120), fill: "backwards", easing: "ease-out" }));
+  st.querySelectorAll(".ringname").forEach((e, i) => e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: at(i + 1), fill: "backwards" }));
+  S.anim = performance.now() + D + 450;
+  setTimeout(() => { if (S.page === "net" && S.meta) drawNet(); }, D + 480);
 }
 function drawSide(g) {
   const box = $("#side"), c = S.node && find(S.node), x = g.nodes.get(S.node), lost = S.meta.contacts.filter(k => !k.heard);
@@ -535,7 +560,7 @@ function drawSide(g) {
     last.length > 0 && [h("h2", { style: "font-size:17px" }, "Letzte Nachrichten"), last.map(([a, t]) => h("div", { style: "margin:10px 0" }, h("div", { class: "soft", style: "font-size:14px" }, a), h("div", { style: "overflow-wrap:anywhere" }, t)))],
     h("div", { class: "acts" }, writable(c) && h("button", { class: "btn go", onclick: () => { S.to = c.conv; go("log", c.conv); } }, "Nachricht schreiben"), h("button", { class: "btn", onclick: () => contactDialog(c) }, "Details")));
 }
-addEventListener("resize", () => { if (S.page === "net" && S.meta) drawNet(); });
+addEventListener("resize", () => { if (S.page === "net" && S.meta) { S.anim = 0; drawNet(); } });
 
 // ---- Dialog helpers ----
 function dialog(title, ...kids) { const d = $("#dlg"); d.replaceChildren(h("h2", {}, title), ...kids.flat(3).filter(Boolean)); if (!d.open) d.showModal(); return d; }
@@ -568,6 +593,7 @@ function contactDialog(c) {
   const alias = h("input", { value: c.alias || "", maxlength: "60", placeholder: "z. B. Repeater am Wasserturm", autocomplete: "off" });
   dialog(full(c), h("form", { onsubmit: act(async () => { await api("contacts/alias", { conv: c.conv, alias: alias.value }); toast(alias.value.trim() ? "Anzeigename gespeichert" : "Anzeigename entfernt"); close(); }) },
       h("label", { class: "f" }, "Anzeigename (nur auf diesem PC, leer lassen zum Entfernen)", h("div", { style: "display:flex;gap:8px" }, alias, h("button", { class: "btn go", style: "min-height:44px" }, "Speichern")))),
+    c.pos && h("p", { class: "note" }, "Position: ", h("a", { href: `https://www.openstreetmap.org/?mlat=${c.pos[0]}&mlon=${c.pos[1]}#map=14/${c.pos[0]}/${c.pos[1]}`, target: "_blank", rel: "noopener noreferrer" }, c.pos.map(x => de(x, 5)).join(" / ") + " auf OpenStreetMap")),
     h("p", { class: "note" }, "Öffentlicher Schlüssel"), h("div", { class: "box" }, c.conv.slice(2)), h("p", { class: "note" }, "Kommt nichts an, kannst du den gelernten Weg verwerfen. Die nächste Nachricht sucht dann einen neuen."),
     h("div", { class: "acts" }, h("button", { class: "btn", onclick: act(async () => { await api("contacts/reset-path", { conv: c.conv }); toast("Weg verworfen"); close(); }) }, "Weg verwerfen"), confirmBtn("Kontakt entfernen", "Wirklich entfernen?", async () => { await api("contacts/remove", { conv: c.conv }); close(); }), cancel()));
 }
@@ -577,9 +603,19 @@ function channelAdd() {
     h("p", { class: "note" }, "Namen mit # sind offene Kanäle: Jeder kann mit demselben Namen beitreten."), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))));
 }
 const contactAdd = act(async () => {
-  const { card } = await api("card"), i = h("input", { placeholder: "meshcore://…", required: true });
-  dialog("Kontakt hinzufügen", h("form", { onsubmit: act(async () => { await api("contacts/import", { card: i.value }); close(); toast("Kontakt hinzugefügt"); }) }, F("Kontakt-Link der anderen Person", i), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))),
-    h("p", { class: "note", style: "margin-top:24px" }, "Dein eigener Kontakt-Link zum Weitergeben"), h("div", { class: "box" }, card), h("div", { class: "acts" }, copyBtn(card)));
+  const { card } = await api("card"), i = h("input", { placeholder: "meshcore://…", required: true, autocomplete: "off", spellcheck: false });
+  const key = h("input", { required: true, autocomplete: "off", spellcheck: false, placeholder: "64 Zeichen, 0 bis 9 und A bis F" }), nm = h("input", { required: true, maxlength: "31", autocomplete: "off" }), kind = h("select", {}, Object.entries(TYPES).map(([v, t]) => opt(v, t, "1")));
+  const add = async q => { await api("contacts/add", q); close(); toast("Kontakt hinzugefügt"); };
+  const link = async () => {      // the app shares "meshcore://contact/add?name=…&public_key=…&type=…" as QR code
+    const t = i.value.trim(), m = /^meshcore:\/\/contact\/add\?(.*)$/i.exec(t);
+    if (!m) { await api("contacts/import", { card: t }); close(); toast("Kontakt hinzugefügt"); return; }
+    const p = new URLSearchParams(m[1]);
+    await add({ key: p.get("public_key") || "", name: p.get("name") || "", type: +(p.get("type") || 1) });
+  };
+  dialog("Kontakt hinzufügen", h("form", { onsubmit: act(() => add({ key: key.value, name: nm.value, type: +kind.value })) }, h("h3", { style: "margin:0 0 8px" }, "Mit öffentlichem Schlüssel"), h("div", { class: "grid" }, F("Öffentlicher Schlüssel", key, true), F("Name", nm), F("Art", kind)), h("p", { class: "note" }, "Damit die andere Person deine Nachrichten lesen kann, braucht sie auch dich als Kontakt. Kündige dich dafür an oder gib deinen Schlüssel weiter."), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))),
+    h("form", { style: "margin-top:26px", onsubmit: act(link) }, h("h3", { style: "margin:0 0 8px" }, "Mit Kontakt-Link"), F("Link der anderen Person", i), h("div", { class: "acts" }, h("button", { class: "btn" }, "Link hinzufügen"))),
+    h("h3", { style: "margin:26px 0 8px" }, "Deine Daten zum Weitergeben"), h("p", { class: "note", style: "margin:0 0 6px" }, "Öffentlicher Schlüssel"), h("div", { class: "box" }, S.meta.public_key), h("div", { class: "acts", style: "margin-top:8px" }, copyBtn(S.meta.public_key, "Schlüssel kopieren")),
+    h("p", { class: "note", style: "margin:16px 0 6px" }, "Kontakt-Link"), h("div", { class: "box" }, card), h("div", { class: "acts", style: "margin-top:8px" }, copyBtn(card, "Link kopieren")));
 });
 
 // ---- Forwarding ----
@@ -697,6 +733,41 @@ function lookPanel() {
     h("div", { class: "soft", style: "font-size:14px" }, "Akzentfarbe"), h("div", { class: "sw", role: "radiogroup", "aria-label": "Akzentfarbe" }, PRESETS.map(([n, c]) => h("label", {}, h("input", { type: "radio", name: "acc", checked: c.toUpperCase() === cur, onchange: () => set(c) }), h("i", { style: "background:" + c }), n)), h("label", {}, own, "Eigene", pick, hex)),
     h("div", { class: "soft", style: "font-size:14px" }, "Oberfläche"), h("div", { class: "sw", style: "margin-bottom:0", role: "radiogroup", "aria-label": "Oberfläche" }, [["auto", "Wie Windows"], ["light", "Hell"], ["dark", "Dunkel"]].map(([v, t]) => h("label", {}, h("input", { type: "radio", name: "mode", checked: mode === v, onchange: () => { mode = v; paint(cur, mode); save(); } }), t))));
 }
+function loadLeaflet() {
+  return loadLeaflet.done ||= new Promise((ok, no) => {
+    document.head.append(h("link", { rel: "stylesheet", href: "/leaflet.css" }));
+    document.head.append(h("script", { src: "/leaflet.js", onload: ok, onerror: () => no(new Error("Die Karte lässt sich nicht laden")) }));
+  });
+}
+function posPanel() {
+  const p = S.meta.settings.position || {}, on = h("input", { type: "checkbox", id: "poson", checked: !!p.enabled }), coord = (v, m, l) => h("input", { type: "number", step: "any", min: String(-m), max: String(m), value: v === undefined ? "" : String(v), id: l });
+  const lat = coord(p.lat, 90, "lat"), lon = coord(p.lon, 180, "lon"), prec = h("select", {}, [[5, "Genau"], [3, "Auf etwa 100 Meter"], [2, "Auf etwa 1 Kilometer"]].map(([v, t]) => h("option", { value: String(v), selected: v === (p.decimals ?? 5) }, t)));
+  const box = h("div", { id: "map", hidden: true }), has = () => lat.value !== "" && lon.value !== "";
+  let map, pin;
+  const show = () => { if (!map) return; if (!has()) { pin?.remove(); pin = null; return; } const at = [+lat.value, +lon.value]; if (pin) pin.setLatLng(at); else { pin = L.marker(at, { draggable: true, title: "Dein Node", icon: L.divIcon({ className: "pin", iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(map); pin.on("dragend", () => take(pin.getLatLng())); } };
+  const take = at => { at = at.wrap(); lat.value = at.lat.toFixed(5); lon.value = at.lng.toFixed(5); on.checked = true; show(); };
+  lat.oninput = lon.oninput = () => { show(); if (pin) map.panTo(pin.getLatLng()); };
+  const open = act(async () => {
+    await loadLeaflet();
+    box.hidden = false;
+    if (map) return map.invalidateSize();
+    const others = S.meta.contacts.filter(c => c.pos);
+    map = L.map(box).setView(has() ? [+lat.value, +lon.value] : [51.1, 10.3], has() ? 14 : 6);
+    map.attributionControl.setPrefix("Leaflet");
+    let warned = false;
+    L.tileLayer(S.meta.settings.tile_url, { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>' }).on("tileerror", () => { if (!warned) toast("Die Kartenbilder lassen sich nicht laden. Besteht eine Internetverbindung?"); warned = true; }).addTo(map);
+    for (const c of others) L.circleMarker(c.pos, { radius: 7, weight: 2, color: getComputedStyle(document.documentElement).getPropertyValue("--ink"), fillColor: "#fff", fillOpacity: 1 }).bindTooltip(h("span", {}, full(c))).addTo(map);      // an element, never HTML: names are untrusted
+    if (!has() && others.length) map.fitBounds(L.latLngBounds(others.map(c => c.pos)).pad(.3), { maxZoom: 13 });
+    map.on("click", e => take(e.latlng));
+    show();
+  });
+  S.position = () => ({ enabled: on.checked, decimals: +prec.value, ...(has() ? { lat: +lat.value, lon: +lon.value } : {}) });
+  return h("section", { class: "panel", id: "pos" }, h("h2", {}, "Position"), h("p", {}, "Lege fest, wo dein Node steht. Andere MeshCore-Geräte können ihn dann auf ihrer Karte zeigen."),
+    check(on, "Position mit Ankündigungen senden", "Jeder in Reichweite des Netzes kann sie lesen und weitergeben. Eine einmal gesendete Position lässt sich nicht zurückholen."),
+    h("div", { class: "grid" }, F("Breitengrad", lat), F("Längengrad", lon), F("Genauigkeit beim Senden", prec)),
+    h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: open }, "Auf Karte auswählen"), h("button", { class: "btn", type: "button", onclick: () => { lat.value = lon.value = ""; on.checked = false; show(); } }, "Position leeren")),
+    h("p", { class: "note" }, "Die Karte kommt von OpenStreetMap aus dem Internet. Klicke auf den Standort oder verschiebe die Markierung. Kreise zeigen Kontakte, die ihre Position senden."), box);
+}
 async function pageSet(root) {
   const c = S.meta.settings, L = c.lora, N = c.lan;
   const num = (v, min, max, step = 1) => h("input", { type: "number", value: String(v), min: String(min), max: String(max), step: String(step), required: true });
@@ -709,14 +780,15 @@ async function pageSet(root) {
     I.port.replaceChildren(opt("", list.length ? "Bitte auswählen" : "Kein Gerät gefunden", sel), ...list.map(p => opt(p.port, p.label + (p.seeed ? " (Seeed)" : ""), sel)));
   };
   const save = act(async () => {
-    await api("settings", { name: I.name.value, advert_hours: +I.adv.value, repeat: I.rep.checked, max_hops: +I.hops.value,
+    await api("settings", { name: I.name.value, advert_hours: +I.adv.value, repeat: I.rep.checked, max_hops: +I.hops.value, position: S.position(),
       lora: { enabled: I.lora.checked, port: I.port.value, freq_mhz: +I.freq.value, bw_khz: +I.bw.value, sf: +I.sf.value, cr: +I.cr.value, tx_dbm: +I.tx.value, duty_percent: +I.duty.value },
       lan: { enabled: I.lan.checked, port: +I.lport.value, peers: I.peers.value.split(",").map(x => x.trim()).filter(Boolean) } });
     if (S.mailDirty) await S.mailDirty();      // this button is always in view, so it saves the mailbox as well
-    toast("Einstellungen gespeichert");
+    toast(S.position().enabled ? "Gespeichert. Die Position geht mit der nächsten Ankündigung raus." : "Einstellungen gespeichert");
   });
   root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "page" }, h("h1", {}, "Einstellungen"), lookPanel(), mailPanel(), h("form", { onsubmit: save },
     h("section", { class: "panel" }, h("h2", {}, "Dieser Knoten"), h("p", {}, "Unter diesem Namen sehen dich andere im Netz."), h("div", { class: "grid" }, F("Name", I.name), F("Automatisch ankündigen alle … Stunden (0 = nie)", I.adv)), h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: advert }, "Jetzt ankündigen"))),
+    posPanel(),
     h("section", { class: "panel" }, h("h2", {}, "LoRa-Funk"), h("p", {}, "Über ein Gerät mit MeshCore-KISS-Modem-Firmware am USB-Anschluss, zum Beispiel den Wio Tracker L1."), h("div", { id: "st-kiss" }), check(I.lora, "Funkmodem verwenden"),
       h("div", { class: "grid" }, F("Anschluss", I.port, true), F("Frequenz (MHz)", I.freq), F("Bandbreite (kHz)", I.bw), F("Spreizfaktor (SF)", I.sf), F("Coderate (5 bis 8)", I.cr), F("Sendeleistung (dBm)", I.tx), F("Höchste Sendezeit (%)", I.duty)),
       h("p", { class: "note" }, "Alle Geräte im Netz brauchen dieselbe Frequenz, Bandbreite und denselben Spreizfaktor."), h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: act(ports) }, "Anschlüsse neu suchen"))),
