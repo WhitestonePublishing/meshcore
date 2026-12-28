@@ -19,3 +19,4 @@ venv/
 platformio.local.ini
 
 mail-voreinstellung.json
+__pycache__/
