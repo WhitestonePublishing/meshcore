@@ -4,119 +4,209 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MeshCore Node</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23163a35'/%3E%3Cg stroke='%23f0b429' stroke-width='2.4' fill='none'%3E%3Cpath d='M9 22 16 10l7 12z'/%3E%3C/g%3E%3Cg fill='%23f0b429'%3E%3Ccircle cx='9' cy='22' r='3.4'/%3E%3Ccircle cx='16' cy='10' r='3.4'/%3E%3Ccircle cx='23' cy='22' r='3.4'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="/favicon.png">
 <style>
-:root {
-  --bg: #f3f5f2; --panel: #e6ebe5; --card: #ffffff; --line: #cdd6ce; --text: #17211e; --soft: #55645e;
-  --brand: #17594f; --on-brand: #ffffff; --mine: #d3e8e1; --amber: #8a5a00; --bad: #a92f22; --good: #1d7a45; --hover: #dae2da;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111816; --panel: #18211e; --card: #1f2a26; --line: #33413c; --text: #e6ede9; --soft: #9db0a8;
-    --brand: #62c4b0; --on-brand: #0a211c; --mine: #1f4a41; --amber: #f0b429; --bad: #ff8d7d; --good: #6cd392; --hover: #24312c;
-  }
-}
+@font-face { font-family: Archivo; src: url(/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+/* --brand, --on, --ink, --tint, --mark, --onmark are derived from the chosen accent colour, see paint() */
+:root { --brand: #0b5d3b; --on: #fff; --ink: #0b5d3b; --tint: #e6efe9; --mark: #ffe45c; --onmark: #10201a;
+  --bg: #ffffff; --text: #141a18; --soft: #46534d; --line: #d3dad6; --field: #788780; --bad: #a32417; --good: #17704a; --wait: #8a5a00; }
+:root.dark { --bg: #161b19; --text: #e9efec; --soft: #a9b7b0; --line: #35403b; --field: #75857d; --bad: #ff9a8b; --good: #72d6a2; --wait: #f0b94a; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-columns: 290px minmax(0, 1fr); }
+body { font: 15px/1.4 Archivo, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; min-width: 0; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
-.soft { color: var(--soft); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 [hidden] { display: none !important; }
+a { color: var(--ink); }
+h1, h2 { font-stretch: 88%; line-height: 1.2; margin: 0; }
+h1 { font-size: 25px; } h2 { font-size: 20px; }
+p { margin: 0; }
+.soft { color: var(--soft); }
+.num { font-variant-numeric: tabular-nums; }
 
-aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; height: 100vh; }
-.me { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
-.me h1 { font-size: 18px; margin: 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); width: 100%; background: none; border: 0; padding: 2px 0; text-align: left; }
-.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--bad); }
-.dot.up { background: var(--good); } .dot.wait { background: var(--amber); }
-.lists { flex: 1; overflow: auto; padding: 8px; }
-.sec { display: flex; justify-content: space-between; align-items: center; padding: 10px 8px 4px; font-size: 13px; font-weight: 600; color: var(--soft); }
-.sec button { border: 0; background: none; color: var(--brand); padding: 4px 6px; border-radius: 6px; font-weight: 600; }
-.sec button:hover, .row:hover { background: var(--hover); }
-.row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 8px; border-radius: 8px; }
-.row[aria-current=true] { background: var(--card); box-shadow: inset 3px 0 0 var(--brand); }
-.row .n { flex: 1; min-width: 0; }
-.row .n > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .n small { color: var(--soft); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.badge { background: var(--brand); color: var(--on-brand); font-size: 12px; font-weight: 700; border-radius: 10px; padding: 1px 7px; }
-nav { border-top: 1px solid var(--line); padding: 8px; }
+#top { flex: none; display: flex; align-items: stretch; background: var(--brand); color: var(--on); min-height: 54px; padding: 0 16px 0 0; border-bottom: 1px solid var(--ink); }
+#top img { height: 54px; width: auto; background: #fff; padding: 7px 14px; }
+#top nav { display: flex; flex-wrap: wrap; }
+#top nav button { border: 0; background: none; padding: 0 15px; min-height: 54px; font-weight: 600; white-space: nowrap; }
+#top nav button:hover { text-decoration: underline; text-underline-offset: 5px; }
+#top nav button[aria-current=true] { background: var(--bg); color: var(--text); text-decoration: none; }
+#top nav button:focus-visible, #stat:focus-visible { outline-color: var(--on); outline-offset: -5px; }
+#top nav button[aria-current=true]:focus-visible { outline-color: var(--ink); }
+.pill { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 10px; background: var(--mark); color: var(--onmark); font-size: 12.5px; font-weight: 700; line-height: 20px; text-align: center; }
+#stat { margin-left: auto; border: 0; background: none; display: flex; align-items: center; gap: 16px; font-size: 14px; white-space: nowrap; }
+#stat span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--bad); }
+.dot.up { background: var(--good); } .dot.wait { background: var(--wait); }
+#top .dot { border: 2px solid var(--on); box-sizing: content-box; width: 8px; height: 8px; background: transparent; } #top .dot.up { background: var(--on); }
 
-main { min-width: 0; height: 100vh; display: flex; flex-direction: column; }
-.head { display: flex; gap: 12px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); min-height: 64px; }
-.head h2 { font-size: 18px; margin: 0; }
-.head .grow { flex: 1; min-width: 0; }
-.scroll { flex: 1; overflow: auto; padding: 20px; }
-.log { display: flex; flex-direction: column; gap: 4px; }
-.day { align-self: center; font-size: 12.5px; color: var(--soft); padding: 10px; }
-.msg { max-width: min(560px, 82%); align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 4px 12px 12px 12px; padding: 7px 12px; }
-.msg.out { align-self: flex-end; background: var(--mine); border-color: transparent; border-radius: 12px 4px 12px 12px; }
-.msg b { font-size: 13px; color: var(--brand); display: block; }
-.msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg footer { font-size: 12px; color: var(--soft); margin-top: 2px; }
-.msg.failed footer { color: var(--bad); }
-.compose { display: flex; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); align-items: center; }
-.compose input { flex: 1; min-width: 0; }
-.count { font-size: 12.5px; color: var(--soft); min-width: 28px; text-align: right; }
-.count.over { color: var(--bad); font-weight: 700; }
-
-input:not([type=checkbox]), select { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
-.btn { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; white-space: nowrap; }
-.btn:hover { background: var(--hover); }
-.btn.go { background: var(--brand); color: var(--on-brand); border-color: transparent; font-weight: 600; }
-.btn.go:hover { filter: brightness(1.08); }
+#main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.scroll { flex: 1; min-height: 0; overflow: auto; }
+.page { max-width: 1180px; padding: 24px 32px 40px; }
+.bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; }
+.btn, .chip { background: var(--bg); border: 1px solid var(--field); border-radius: 4px; min-height: 42px; padding: 0 15px; font-weight: 600; white-space: nowrap; }
+.btn:hover, .chip:hover { background: var(--tint); }
+.btn.go { background: var(--brand); color: var(--on); border-color: var(--ink); font-weight: 700; }
+.btn.go:hover { filter: brightness(1.1); }
 .btn.bad { color: var(--bad); }
+.btn.small { min-height: 34px; padding: 0 11px; }
 .btn:disabled { opacity: .5; cursor: default; }
-.page { max-width: 760px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
-.card h3 { margin: 0 0 4px; font-size: 16px; }
-.card > p { margin: 0 0 14px; color: var(--soft); }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-label.f { display: block; font-size: 13.5px; color: var(--soft); }
-label.f input, label.f select { margin-top: 4px; font-size: 15px; color: var(--text); }
-label.f.wide { grid-column: 1 / -1; }
-label.check { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; }
-label.check input { margin-top: 4px; accent-color: var(--brand); width: 16px; height: 16px; flex: none; }
-.acts { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
-.note { border-left: 3px solid var(--amber); padding: 6px 12px; margin: 12px 0; font-size: 14px; }
-.rule { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 12px 0; }
-.rule .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th { font-weight: 600; color: var(--soft); }
-.empty { margin: auto; max-width: 440px; text-align: center; color: var(--soft); }
-.empty h2 { color: var(--text); font-size: 20px; }
-dialog { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: min(480px, 92vw); }
-dialog::backdrop { background: rgba(0, 0, 0, .45); }
-dialog h3 { margin: 0 0 10px; }
-.keybox { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; user-select: all; max-height: 130px; overflow: auto; }
-#toast { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; max-width: 80vw; z-index: 9; }
-#back { display: none; }
-@media (max-width: 720px) {
-  body { grid-template-columns: 1fr; }
-  body.open aside { display: none; } body:not(.open) main { display: none; }
-  #back { display: inline-block; }
-}
+.chip[aria-pressed=true] { background: var(--mark); color: var(--onmark); border-color: var(--text); }
+.plain { border: 0; background: none; padding: 0; text-align: left; font-weight: inherit; }
+.plain:hover { text-decoration: underline; text-underline-offset: 3px; }
+input:not([type=checkbox]):not([type=radio]):not([type=color]), select { height: 44px; width: 100%; padding: 0 12px; background: var(--bg); border: 1px solid var(--field); border-radius: 4px; }
+input[type=checkbox], input[type=radio] { width: 21px; height: 21px; margin: 0; accent-color: var(--ink); flex: none; }
+
+table { border-collapse: separate; border-spacing: 0; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+thead th { font-size: 14px; font-weight: 600; color: var(--soft); border-bottom: 2px solid var(--text); background: var(--bg); position: sticky; top: 0; z-index: 1; }
+tbody th { font-weight: 700; }
+tr.own td, tr.own th { background: var(--tint); }
+tr.new th { box-shadow: inset 4px 0 0 var(--ink); }
+tr.day td { font-weight: 700; padding-top: 18px; background: var(--bg); }
+#log { table-layout: fixed; min-width: 1060px; }
+thead th, .num { overflow-wrap: normal; }
+#log tbody th { white-space: nowrap; }
+#log td.t { font-size: 16px; white-space: pre-wrap; }
+.ok { color: var(--good); font-weight: 600; } .err { color: var(--bad); font-weight: 600; } .wt { color: var(--wait); font-weight: 600; }
+.compose { flex: none; display: grid; grid-template-columns: 230px minmax(0, 1fr) auto auto; gap: 10px; align-items: end; padding: 12px 20px 16px; background: var(--tint); }
+.compose label, label.f { display: block; font-size: 14px; color: var(--soft); }
+.compose label > *, label.f > * { margin-top: 4px; color: var(--text); font-size: 16px; }
+.compose .left { line-height: 44px; min-width: 34px; text-align: right; }
+.over { color: var(--bad); font-weight: 700; }
+
+.panel { background: var(--tint); border-radius: 4px; padding: 20px 24px 24px; margin-top: 30px; }
+.panel > p { margin: 4px 0 14px; color: var(--soft); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px 20px; align-items: end; }
+.wide { grid-column: 1 / -1; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
+label.check { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; }
+.state { display: flex; gap: 8px; align-items: baseline; }
+.title { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 20px; } .title > div { flex: 1; min-width: 260px; }
+.sw { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 16px; }
+.sw label { display: flex; align-items: center; gap: 10px; border: 1px solid var(--field); border-radius: 4px; padding: 0 14px 0 12px; min-height: 48px; background: var(--bg); font-weight: 600; }
+.sw i { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--field); }
+input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--field); border-radius: 4px; background: none; }
+
+.net { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+#stage { position: relative; overflow: hidden; background: var(--tint); min-height: 420px; }
+#stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ring { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.edge { stroke: var(--soft); fill: none; } .edge.hot { stroke: var(--ink); } .edge.lan { stroke-dasharray: 7 6; }
+.ringname { position: absolute; transform: translate(-50%, -50%); background: var(--tint); padding: 0 7px; font-size: 13.5px; color: var(--soft); white-space: nowrap; }
+.node { position: absolute; border: 0; background: none; padding: 0; width: 46px; margin: -23px 0 0 -23px; }
+.node b { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 3px solid var(--ink); background: var(--bg); font-size: 16px; }
+.node.rep b { border-radius: 8px; } .node.unk b { border-style: dashed; } .node.me b { background: var(--brand); color: var(--on); }
+.node span { position: absolute; top: 49px; left: 50%; transform: translateX(-50%); background: var(--tint); padding: 0 5px; border-radius: 3px; font-weight: 600; white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.node[aria-pressed=true] { z-index: 3; } .node[aria-pressed=true] b { background: var(--mark); color: var(--onmark); outline: 3px solid var(--text); outline-offset: 2px; }
+.node.old b { border-color: var(--field); color: var(--soft); }
+.dense .node { width: 26px; margin: -13px 0 0 -13px; } .dense .node b { width: 26px; height: 26px; font-size: 11px; border-width: 2px; }
+.dense .node span { top: 28px; font-size: 12.5px; } .dense .node:not(.rep):not(.me):not(:hover):not(:focus-visible):not([aria-pressed=true]) span { display: none; } .dense .node:hover { z-index: 4; }
+#side { border-left: 1px solid var(--line); overflow: auto; padding: 20px; }
+#side ol { margin: 8px 0 18px; padding-left: 22px; } dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 18px; } dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; }
+.legend { position: absolute; left: 16px; bottom: 10px; right: 16px; font-size: 13.5px; color: var(--soft); }
+
+.help { display: grid; grid-template-columns: 210px minmax(0, 720px); gap: 48px; padding: 26px 32px 60px; }
+.help nav { position: sticky; top: 26px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
+.help nav button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 4px; } .help nav button:hover { background: var(--tint); }
+.help section { margin-bottom: 38px; scroll-margin-top: 20px; font-size: 16px; line-height: 1.55; } .help section h2 { margin-bottom: 8px; font-size: 22px; } .help p, .help ul, .help ol { margin: 0 0 12px; } .help li { margin-bottom: 5px; }
+.dev { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: center; } .dev img { width: 100%; height: auto; background: #fff; border-radius: 4px; border: 1px solid var(--line); padding: 8px; }
+address { font-style: normal; }
+
+dialog { background: var(--bg); color: var(--text); border: 1px solid var(--field); border-radius: 6px; padding: 22px 24px 24px; width: min(540px, 94vw); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+dialog h2 { margin-bottom: 12px; }
+.box { background: var(--tint); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; overflow: auto; overflow-wrap: anywhere; user-select: all; max-height: 130px; font-family: Consolas, monospace; font-size: 13.5px; }
+.note { margin: 12px 0; font-size: 14px; color: var(--soft); }
+#toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 11px 18px; border-radius: 4px; max-width: 80vw; z-index: 9; }
+@media (max-width: 1240px) { .air { display: none !important; } #top nav button { padding: 0 11px; } #top img { padding: 9px 9px; } }
+@media (max-width: 1040px) { #stat .w { display: none; } #top img { display: none; } .net { grid-template-columns: minmax(0, 1fr) 290px; } .help { grid-template-columns: 1fr; } .help nav { position: static; } }
+@media (max-width: 760px) { .net { display: block; overflow: auto; } #stage { height: 60vh; } #side { border-left: 0; } .compose { grid-template-columns: 1fr auto; } .compose label { grid-column: 1 / -1; } .dev { grid-template-columns: 1fr; } .page, .help { padding-inline: 16px; } #top { flex-wrap: wrap; } #stat { margin-left: 12px; min-height: 40px; } }
 </style>
 </head>
 <body>
-<aside>
-  <div class="me"><h1 id="myname">…</h1><div id="links"></div></div>
-  <div class="lists">
-    <div class="sec">Kanäle <button id="addch">Hinzufügen</button></div><div id="channels"></div>
-    <div class="sec">Kontakte <button id="addct">Hinzufügen</button></div><div id="contacts"></div>
-  </div>
-  <nav>
-    <button class="row" data-page="rules">Weiterleitungen</button>
-    <button class="row" data-page="settings">Verbindungen und Einstellungen</button>
-    <button class="row" data-page="monitor">Paketmonitor</button>
-  </nav>
-</aside>
+<header id="top"><img src="/mark.webp" alt="Whitestone Publishing"><nav id="nav" aria-label="Hauptmenü"></nav><button id="stat" title="Verbindungen anzeigen"></button></header>
 <main id="main"></main>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden></div>
+
+<template id="helptext">
+<section id="h-dev"><h1>Hilfe</h1>
+<h2 style="margin-top:18px">Entwickler</h2>
+<div class="dev"><img src="/logo.webp" alt="Logo White Stone Publishing" width="1000" height="568">
+<address><strong>Whitestone Publishing UG (haftungsbeschränkt)</strong><br>Alexander C. Weiß<br>Zum Weißen Stein 8<br>35510 Butzbach<br><br>Telefon: <a href="tel:+491712948965">0171-2948965</a><br>Mail: <a href="mailto:a.weiss@whitestone-publishing.com">a.weiss@whitestone-publishing.com</a></address></div></section>
+
+<section id="h-start"><h2>Erste Schritte</h2>
+<ol><li>Gib deinem Knoten unter „Einstellungen“ einen Namen.</li>
+<li>Verbinde dort dein Funkmodem oder lass die Verbindung über das Netzwerk eingeschaltet.</li>
+<li>Klicke auf „Jetzt ankündigen“. Andere MeshCore-Geräte sehen dich danach als Kontakt. Umgekehrt erscheinen Geräte bei dir, sobald sie sich ankündigen.</li>
+<li>Schreib im Funkbuch eine Nachricht an einen Kanal oder Kontakt.</li></ol>
+<p>MeshCore Node läuft, solange das zugehörige Konsolenfenster offen ist. Schließt du nur die Oberfläche, empfängt das Programm im Hintergrund weiter. Ein erneuter Start öffnet die Oberfläche wieder.</p></section>
+
+<section id="h-log"><h2>Funkbuch</h2>
+<p>Das Funkbuch zeigt alle Nachrichten in einer Tabelle, die neueste oben. Neue Zeilen haben links einen farbigen Balken, deine eigenen einen getönten Hintergrund.</p>
+<ul><li><strong>Filtern:</strong> Die Knöpfe oben beschränken die Tabelle auf einen Kanal oder auf Direktnachrichten. Eine Zahl darauf bedeutet ungelesene Nachrichten.</li>
+<li><strong>Suchen:</strong> Das Suchfeld findet Text und Namen.</li>
+<li><strong>Weg:</strong> „direkt“ heißt ohne Zwischenstation. Sonst steht dort der Repeater oder die Zahl der Repeater. „bekannter Weg“ heißt, dass der Absender die Nachricht gezielt geschickt hat; die Zahl der Stationen ist dann nicht erkennbar.</li>
+<li><strong>Empfang:</strong> Der Signal-Rausch-Abstand (SNR) in Dezibel. Je höher, desto besser. Er gilt für die letzte Funkstrecke zu dir.</li>
+<li><strong>Weitergeleitet:</strong> Ob und wann die Nachricht per Mail, an eine Webadresse oder ins Netz weitergegeben wurde.</li>
+<li><strong>Einzelheiten:</strong> Ein Klick auf den Text öffnet alle Angaben zur Nachricht und einen Knopf zum Antworten.</li></ul></section>
+
+<section id="h-send"><h2>Nachrichten senden</h2>
+<p>Wähle unten im Funkbuch unter „An“ einen Kanal oder Kontakt, schreib den Text und klicke auf „Senden“. Die Zahl daneben zeigt, wie viel Platz noch bleibt. Umlaute zählen doppelt, Emojis vierfach.</p>
+<ul><li><strong>Direktnachrichten</strong> sind Ende-zu-Ende verschlüsselt und werden quittiert: „zugestellt“ heißt, dass sie angekommen sind. Ohne Quittung versucht es das Programm bis zu dreimal.</li>
+<li><strong>Kanalnachrichten</strong> haben keine Quittung, dort steht nur „gesendet“.</li></ul></section>
+
+<section id="h-net"><h2>Netz</h2>
+<p>Die Netzkarte ordnet Geräte danach, über wie viele Repeater du sie zuletzt gehört hast. Du bist in der Mitte. Der erste Ring zeigt Geräte, die du direkt hörst. Es ist keine Landkarte: Himmelsrichtung und Entfernung haben keine Bedeutung.</p>
+<ul><li><strong>Formen:</strong> Kreise sind Personen und Sensoren, Quadrate sind Repeater und Räume. Ein gestrichelter Rand steht für einen Repeater, der sich noch nicht mit Namen angekündigt hat oder nicht eindeutig zuzuordnen ist.</li>
+<li><strong>Linien:</strong> Je dicker, desto besser der Empfang. Messen lässt sich nur die letzte Strecke zu dir. Gestrichelte Linien laufen über das Netzwerk statt über Funk.</li>
+<li><strong>Auswahl:</strong> Ein Klick auf ein Gerät hebt den Weg hervor und zeigt rechts die Einzelheiten.</li></ul>
+<p>Pakete nennen Repeater nur mit einem kurzen Teil ihres Schlüssels. In großen Netzen kann eine Zuordnung deshalb im Einzelfall falsch sein.</p></section>
+
+<section id="h-fwd"><h2>Weiterleitungen</h2>
+<p>In der Tabelle „Wer bekommt was?“ verbindet ein Häkchen die Quelle in der Zeile mit dem Ziel in der Spalte. Weitergegeben werden nur Nachrichten, die danach neu eingehen, und nie deine eigenen.</p>
+<ul><li><strong>Kanal oder Kontakt:</strong> Der Text kommt mit dem Zeichen ↪ und dem Absendernamen an. So entstehen keine Endlosschleifen. Höchstens 6 Nachrichten pro Minute je Verbindung.</li>
+<li><strong>Webadresse:</strong> Das Programm ruft die Adresse per HTTP-POST auf, mit allen Angaben als JSON oder nur mit dem Text. Bei Fehlern versucht es das bis zu dreimal.</li>
+<li><strong>Regeln mit Textfilter:</strong> Sie greifen nur, wenn die Nachricht einen bestimmten Text enthält, zum Beispiel „ALARM“.</li></ul>
+<p>Beachte: Weitergeleitete Nachrichten kann jeder lesen, der Zugriff auf das Ziel hat.</p></section>
+
+<section id="h-mail"><h2>Mail</h2>
+<p>Trage unter „Weiterleitungen“ im Abschnitt „Mailpostfach“ die Empfängeradresse und das Postfach für den Versand ein. Die Verbindung läuft verschlüsselt über SSL/TLS, meist über Port 465.</p>
+<ul><li>Das Passwort wird verschlüsselt gespeichert, an dein Windows-Konto gebunden und nie wieder angezeigt. Leer lassen heißt: unverändert.</li>
+<li>„Testmail senden“ prüft die Einstellungen.</li>
+<li>Ist der Mailserver nicht erreichbar, warten die Mails und gehen später raus. Lehnt er die Anmeldung ab, hält der Versand an, bis du das Postfach neu speicherst oder eine Testmail gelingt.</li></ul></section>
+
+<section id="h-book"><h2>Kanäle und Kontakte</h2>
+<ul><li><strong>Offene Kanäle:</strong> „Public“ und Namen mit #, zum Beispiel #hamburg. Jeder kann mitlesen, der den Namen kennt.</li>
+<li><strong>Eigene Kanäle:</strong> Lässt du das Schlüsselfeld leer, entsteht ein neuer geheimer Schlüssel. Gib ihn nur an Personen weiter, die mitlesen dürfen. Zum Beitreten trägst du einen erhaltenen Schlüssel ein.</li>
+<li><strong>Absender in Kanälen:</strong> Der Name ist frei wählbar und wird nicht geprüft. Nur bei Direktnachrichten ist der Absender gesichert.</li>
+<li><strong>Kontakte</strong> erscheinen von selbst, sobald sich ein Gerät ankündigt. Mit einem Kontakt-Link (meshcore://…) kannst du sie auch von Hand hinzufügen und dich selbst weitergeben.</li>
+<li><strong>Weg verwerfen:</strong> Hilft, wenn Nachrichten an einen Kontakt nicht mehr ankommen. Die nächste Nachricht sucht einen neuen Weg.</li></ul></section>
+
+<section id="h-pkt"><h2>Pakete</h2>
+<p>Der Paketmonitor zeigt die letzten 200 Funk- und Netzwerkpakete, auch fremde und verschlüsselte. Er hilft bei der Fehlersuche: Siehst du hier empfangene Pakete, funktioniert die Verbindung.</p>
+<ul><li><strong>ADVERT</strong> ist eine Ankündigung, <strong>TXT</strong> eine Direktnachricht, <strong>GRP_TXT</strong> eine Kanalnachricht, <strong>ACK</strong> eine Quittung, <strong>PATH</strong> eine Weginformation.</li>
+<li><strong>FLOOD</strong> geht an alle, <strong>DIRECT</strong> folgt einem bekannten Weg.</li></ul></section>
+
+<section id="h-set"><h2>Einstellungen</h2>
+<ul><li><strong>Darstellung:</strong> Akzentfarbe Grün, Rot, Blau, Gelb oder ein eigener Hexcode, dazu helle oder dunkle Oberfläche. Schriftfarben passen sich an, damit alles lesbar bleibt.</li>
+<li><strong>LoRa-Funk:</strong> Wähle den Anschluss deines Geräts mit KISS-Modem-Firmware. Frequenz, Bandbreite und Spreizfaktor müssen im ganzen Netz gleich sein.</li>
+<li><strong>Höchste Sendezeit:</strong> Begrenzt, wie viel Prozent einer Stunde gesendet wird. Im voreingestellten europäischen Band sind höchstens 10 % üblich. Für die Einhaltung der Funkregeln bist du als Betreiber verantwortlich.</li>
+<li><strong>Netzwerk:</strong> Nodes im selben Netzwerk finden sich von selbst. Feste Gegenstellen verbinden entfernte Nodes, zum Beispiel über VPN.</li>
+<li><strong>Repeater:</strong> Gibt Pakete anderer weiter und verbindet so LoRa und Netzwerk. Das belegt zusätzliche Sendezeit.</li></ul></section>
+
+<section id="h-err"><h2>Wenn etwas nicht klappt</h2>
+<ul><li><strong>„Gerät antwortet nicht“:</strong> Auf dem Gerät läuft nicht die KISS-Modem-Firmware, oder der falsche Anschluss ist gewählt.</li>
+<li><strong>„Wird von einem anderen Programm benutzt“:</strong> Schließe andere Programme, die auf den Anschluss zugreifen, etwa einen Flasher oder Terminals.</li>
+<li><strong>Keine Geräte sichtbar:</strong> Prüfe Antenne und Funkeinstellungen. Ankündigungen kommen oft nur alle paar Stunden.</li>
+<li><strong>Nodes im Netzwerk finden sich nicht:</strong> Erlaube MeshCore Node in der Windows-Firewall für private Netzwerke.</li></ul></section>
+
+<section id="h-data"><h2>Daten und Lizenzen</h2>
+<p>Alle Daten liegen auf diesem PC unter <strong>%APPDATA%\MeshCore Node</strong>. Die Datei identity.json enthält deinen privaten Schlüssel. Sichere sie und gib sie nie weiter. Nachrichten und Kontakte sind dort nicht verschlüsselt.</p>
+<p>Programme auf diesem PC können über die lokale Schnittstelle Nachrichten senden, ein Beispiel steht unter „Weiterleitungen“.</p>
+<p>MeshCore Node baut auf MeshCore auf (MIT-Lizenz, github.com/meshcore-dev/MeshCore) und verwendet cpp-httplib, JSON for Modern C++ und Crypto (MIT) sowie die Schrift Archivo (SIL Open Font License).</p></section>
+</template>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -124,23 +214,32 @@ const $ = s => document.querySelector(s);
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null) continue;
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k in e && typeof v !== "string") e[k] = v;
     else e.setAttribute(k, v);
   }
-  e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+  e.append(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false && x !== ""));
   return e;
 }
-const S = { rev: 0, msgs: new Map(), meta: null, links: [], page: null, conv: null, online: true };
-const TYPES = { 1: "Chat", 2: "Repeater", 3: "Raum", 4: "Sensor" };
-const bytes = s => new TextEncoder().encode(s).length;
-const time = t => new Date(t * 1000).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" });
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false && x !== ""));
+function s(tag, attrs) { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+const S = { rev: 0, msgs: new Map(), meta: null, links: [], air: 0, page: "log", filter: "all", q: "", to: "", draft: "", limit: 300, fresh: new Set(), node: null, age: 7, online: true };
+const PAGES = [["log", "Funkbuch"], ["net", "Netz"], ["fwd", "Weiterleitungen"], ["book", "Kanäle und Kontakte"], ["pkt", "Pakete"], ["set", "Einstellungen"], ["help", "Hilfe"]];
+const TYPES = { 1: "Person", 2: "Repeater", 3: "Raum", 4: "Sensor" };
+const bytes = t => new TextEncoder().encode(t).length;
+const two = n => String(n).padStart(2, "0");
+const time = t => { const d = new Date(t * 1000); return two(d.getHours()) + ":" + two(d.getMinutes()); };
+const dayName = t => new Date(t * 1000).toLocaleDateString("de", { weekday: "long", day: "numeric", month: "long" });
 const de = (n, d = 1) => n.toLocaleString("de", { maximumFractionDigits: d });
+const isCh = c => c.startsWith("ch:");
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 function ago(t) {
-  const s = Date.now() / 1000 - t;
-  if (!t) return "noch nie gehört";
-  return s < 90 ? "gerade eben" : s < 5400 ? "vor " + Math.round(s / 60) + " Min." : s < 129600 ? "vor " + Math.round(s / 3600) + " Std." : "vor " + Math.round(s / 86400) + " Tagen";
+  if (!t) return "noch nie";
+  const d = Date.now() / 1000 - t;
+  return d < 90 ? "gerade eben" : d < 5400 ? "vor " + Math.round(d / 60) + " Min." : d < 129600 ? "vor " + Math.round(d / 3600) + " Std." : "vor " + Math.round(d / 86400) + " Tagen";
 }
+const stamp = t => dayName(t) === dayName(Date.now() / 1000) ? time(t) : new Date(t * 1000).toLocaleDateString("de", { day: "2-digit", month: "2-digit" }) + " " + time(t);
 let toastTimer;
 function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => e.hidden = true, 5000); }
 async function api(path, body) {
@@ -152,257 +251,427 @@ async function api(path, body) {
   return j;
 }
 const act = f => async ev => { ev?.preventDefault?.(); try { await f(ev); await poll(); } catch (e) { toast(e.message); } };
+// Redraws only when the content really changed, so selections and focus survive the polling.
+const shown = {};
+function changed(id, el, data) { const k = JSON.stringify(data); if (el.childNodes.length && shown[id] === k) return false; shown[id] = k; return true; }
 
-function name(conv) { return [...S.meta.channels, ...S.meta.contacts].find(c => c.conv === conv)?.name; }
-function unread(conv) { const r = S.meta.read[conv] || 0; let n = 0; for (const m of S.msgs.values()) if (m.conv === conv && !m.out && m.id > r) n++; return n; }
+// ---- Colours ----
+const PRESETS = [["Grün", "#0B5D3B"], ["Rot", "#A3231F"], ["Blau", "#1450C8"], ["Gelb", "#F2C200"]];
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const mix = (a, b, t) => "#" + rgb(a).map((x, i) => Math.round(x * t + rgb(b)[i] * (1 - t)).toString(16).padStart(2, "0")).join("");
+const lum = c => { const [r, g, b] = rgb(c).map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const onColor = c => contrast(c, "#ffffff") >= contrast(c, "#10201a") ? "#ffffff" : "#10201a";
+function paint(accent, theme) {
+  const dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const bg = dark ? "#161b19" : "#ffffff", tint = mix(accent, bg, dark ? .16 : .1);
+  let ink = accent;
+  for (let i = 0; i < 40 && Math.min(contrast(ink, bg), contrast(ink, tint)) < 4.6; i++) ink = mix(ink, dark ? "#ffffff" : "#000000", .93);
+  const mark = accent.toUpperCase() === "#0B5D3B" ? "#ffe45c" : mix(accent, "#ffffff", .3);
+  const st = document.documentElement.style, v = { brand: accent, on: onColor(accent), ink, tint, mark, onmark: onColor(mark) };
+  for (const k in v) st.setProperty("--" + k, v[k]);
+  document.documentElement.classList.toggle("dark", dark);
+  try { localStorage.look = accent + " " + theme; } catch {}
+}
+const look = () => [S.meta?.settings.accent || "#0B5D3B", S.meta?.settings.theme || "auto"];
+try { const l = (localStorage.look || "").split(" "); if (/^#[0-9a-f]{6}$/i.test(l[0])) paint(...l); else paint("#0B5D3B", "auto"); } catch { paint("#0B5D3B", "auto"); }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => paint(...look()));
+
+// ---- Data ----
+const all = () => [...S.meta.channels, ...S.meta.contacts];
+const find = conv => all().find(c => c.conv === conv);
+const name = conv => find(conv)?.name;
+const writable = c => c.type !== 2 && c.type !== 4;
+const isUnread = m => !m.out && m.id > (S.meta.read[m.conv] || 0);
+const inFilter = (m, f) => f === "all" || (f === "direct" ? !isCh(m.conv) : m.conv === f);
+function unread(f) { let n = 0; for (const m of S.msgs.values()) if (isUnread(m) && inFilter(m, f)) n++; return n; }
+// Packets name repeaters only by the first byte(s) of their key.
+function resolve(hash) {
+  const c = S.meta.contacts.filter(x => (x.type === 2 || x.type === 3) && x.conv.slice(2).startsWith(hash));
+  return c.length === 1 ? { id: c[0].conv, name: c[0].name } : { id: "u:" + hash, name: (c.length ? "Mehrdeutig " : "Unbekannt ") + hash };
+}
+function wayText(path, hops) {
+  if (hops === -1) return "bekannter Weg";
+  if (!hops) return "direkt";
+  return hops === 1 && path?.length ? "über " + resolve(path[0]).name : "über " + plural(hops, "Repeater", "Repeater");
+}
+const signal = (x, link) => x.snr !== undefined ? de(x.snr) + " dB" : link === "LAN" ? "Netzwerk" : "";
+const linkName = l => l === "LAN" ? "Netzwerk" : l === "LoRa" ? "LoRa-Funk" : l || "–";
+const OUT = { sending: "wird gesendet …", sent: "gesendet", delivered: "zugestellt", failed: "nicht zugestellt" };
+const host = u => { try { return new URL(u).host; } catch { return u; } };
+function fwdText(f) {
+  const n = f.kind === "mail" ? "Mail" : f.kind === "web" ? host(f.target) : name(f.target) || "Entferntes Ziel";
+  return f.state === "ok" ? n + " " + time(f.time) : f.state === "wait" ? n + " wartet" : n + " fehlgeschlagen";
+}
+const fwdClass = f => f.state === "ok" ? "ok" : f.state === "wait" ? "wt" : "err";
 
 let polling = null;
 function poll() { return polling ||= doPoll().finally(() => polling = null); }
 async function doPoll() {
   let u;
   try { u = await api("updates?since=" + S.rev); }
-  catch (e) { if (S.online) { S.online = false; drawSide(); toast(e.message); } return; }
+  catch (e) { if (S.online) { S.online = false; drawTop(); toast(e.message); } return; }
   if (u.rev < S.rev) { S.rev = 0; S.msgs.clear(); return doPoll(); }   // program was restarted
-  const first = !S.meta;
-  S.online = true; S.rev = u.rev; S.links = u.links;
-  for (const m of u.messages) S.msgs.set(m.id, m);
+  const first = !S.meta, wasOff = !S.online;
+  Object.assign(S, { online: true, rev: u.rev, links: u.links, air: u.air_percent });
   if (u.meta) S.meta = u.meta;
-  if (S.conv && !name(S.conv)) { S.conv = null; S.page = null; drawMain(); }
-  if (first) { drawMain(); }
-  else if (S.page === "chat" && u.messages.some(m => m.conv === S.conv)) drawLog();
-  else if (S.page === "rules" && u.meta) drawRules();
-  if (S.page === "settings") drawLinkStatus();
-  if (S.page === "monitor") drawMonitor();
-  if (S.page === "chat" && !document.hidden) markRead();
-  drawSide();
+  for (const m of u.messages) { S.msgs.set(m.id, m); if (isUnread(m)) S.fresh.add(m.id); }
+  if (u.meta) paint(...look());
+  if (S.filter !== "all" && S.filter !== "direct" && !find(S.filter)) S.filter = "all";
+  if (first) drawPage(); else if (u.meta || u.messages.length || wasOff) refresh();
+  if (S.page === "set") drawLinks();
+  if (S.page === "pkt") drawPackets();
+  seen();
+  drawTop();
 }
-function markRead() {
-  let last = 0;
-  for (const m of S.msgs.values()) if (m.conv === S.conv && !m.out && m.id > last) last = m.id;
-  if (last > (S.meta.read[S.conv] || 0)) { S.meta.read[S.conv] = last; api("read", { conv: S.conv, id: last }).catch(() => {}); }
+function seen() {
+  if (S.page !== "log" || document.hidden) return;
+  const items = {};
+  for (const m of S.msgs.values()) if (isUnread(m) && inFilter(m, S.filter)) items[m.conv] = Math.max(items[m.conv] || 0, m.id);
+  if (Object.keys(items).length) { Object.assign(S.meta.read, items); api("read", { items }).catch(() => {}); }
 }
+const refresh = () => ({ log: () => { drawBar(); drawTo(); drawLog(); }, net: drawNet, fwd: drawFwd, book: drawBook }[S.page]?.());
 
-function linkText(l) {
-  const n = l.type === "lan" ? "Lokales Netzwerk" : "LoRa-Funk";
-  return l.up ? n + (l.type === "kiss" ? " verbunden" : "") : l.connecting ? n + ": verbinde …" : n + ": getrennt";
+// ---- Shell ----
+function drawTop() {
+  const nav = $("#nav"), n = S.meta ? unread("all") : 0;
+  if (changed("nav", nav, [S.page, n])) nav.replaceChildren(...PAGES.map(([id, t]) => h("button", { "aria-current": String(id === S.page), onclick: () => go(id) }, t, id === "log" && n > 0 && h("span", { class: "pill" }, n))));
+  const st = $("#stat"), L = S.links.map(l => [l.type === "lan" ? "Netzwerk" : "LoRa", l.up ? "verbunden" : l.connecting ? "verbindet" : "getrennt", l.up, l.error || l.detail]);
+  if (!changed("stat", st, [L, S.online, de(S.air)])) return;
+  st.replaceChildren(...(!S.online ? [h("span", {}, h("i", { class: "dot" }), "Programm nicht erreichbar")] : [
+    ...(L.length ? L.map(([n, t, up, d]) => h("span", { title: n + " " + t + ": " + d }, h("i", { class: "dot" + (up ? " up" : "") }), n, h("span", { class: "w" }, t))) : [h("span", {}, "Keine Verbindung")]),
+    h("span", { class: "air" }, "Sendezeit " + de(S.air) + " %")]));
 }
-function drawSide() {
-  $("#myname").textContent = S.meta?.settings.name || "…";
-  $("#links").replaceChildren(...(!S.online ? [h("div", { class: "link" }, h("span", { class: "dot" }), "Programm nicht erreichbar")]
-    : S.links.length ? S.links.map(l => h("button", { class: "link", title: l.error || l.detail, onclick: () => go("settings") }, h("span", { class: "dot" + (l.up ? " up" : l.connecting ? " wait" : "") }), linkText(l)))
-    : [h("button", { class: "link", onclick: () => go("settings") }, h("span", { class: "dot" }), "Keine Verbindung eingerichtet")]));
+$("#stat").onclick = () => go("set");
+function go(page, f) { S.page = page; S.fresh.clear(); if (f) S.filter = f; S.limit = 300; drawPage(); if (S.meta) seen(); drawTop(); }
+function drawPage() {
   if (!S.meta) return;
-  const last = {};
-  for (const m of S.msgs.values()) last[m.conv] = m;
-  const row = (c, sub) => { const n = unread(c.conv); return h("button", { class: "row", "aria-current": String(S.page === "chat" && S.conv === c.conv), onclick: () => go("chat", c.conv) },
-    h("span", { class: "n" }, h("div", {}, c.name), h("small", {}, sub)), n > 0 && h("span", { class: "badge" }, String(n))); };
-  const prev = c => last[c.conv] ? (last[c.conv].out ? "Du: " : "") + last[c.conv].text : null;
-  $("#channels").replaceChildren(...S.meta.channels.map(c => row(c, prev(c) || "Noch keine Nachrichten")));
-  const cs = [...S.meta.contacts].sort((a, b) => (last[b.conv]?.time || 0) - (last[a.conv]?.time || 0) || b.last_heard - a.last_heard);
-  $("#contacts").replaceChildren(...(cs.length ? cs.map(c => row(c, prev(c) || (TYPES[c.type] || "Gerät") + ", " + ago(c.last_heard)))
-    : [h("p", { class: "soft", style: "padding:0 8px;margin:4px 0;font-size:13.5px" }, "Kontakte erscheinen hier, sobald sich ein Gerät in Reichweite ankündigt.")]));
-  document.querySelectorAll("nav .row").forEach(b => b.setAttribute("aria-current", String(b.dataset.page === S.page)));
-}
-function go(page, conv) { S.page = page; S.conv = conv || null; document.body.classList.add("open"); drawMain(); if (page === "chat") markRead(); drawSide(); }
-const back = () => h("button", { class: "btn", id: "back", onclick: () => document.body.classList.remove("open") }, "Zurück");
-const head = (title, sub, ...btns) => h("div", { class: "head" }, back(), h("div", { class: "grow" }, h("h2", {}, title), sub && h("div", { class: "soft" }, sub)), ...btns);
-
-function drawMain() {
-  if (!S.meta) return;
-  const m = $("#main");
-  if (S.page === "chat") return drawChat(m);
-  if (S.page === "rules") { m.replaceChildren(head("Weiterleitungen", "Empfangene Nachrichten automatisch weitergeben"), h("div", { class: "scroll" }, h("div", { class: "page" }, h("div", { id: "rules" }), mailCards(), scriptCard()))); return drawRules(); }
-  if (S.page === "settings") return drawSettings(m);
-  if (S.page === "monitor") { m.replaceChildren(head("Paketmonitor", "Die letzten 200 Pakete auf allen Verbindungen"), h("div", { class: "scroll", id: "mon" })); return drawMonitor(); }
-  m.replaceChildren(h("div", { class: "empty" }, h("h2", {}, "Bereit zum Funken"),
-    h("p", {}, "Kündige dich an, damit andere MeshCore-Geräte dich als Kontakt sehen. Danach kannst du links einen Kanal oder Kontakt auswählen."),
-    h("div", { class: "acts", style: "justify-content:center" }, h("button", { class: "btn go", onclick: advert }, "Im Netz ankündigen"), h("button", { class: "btn", onclick: () => go("settings") }, "Funkgerät verbinden"))));
+  for (const k in shown) if (k !== "nav" && k !== "stat") delete shown[k];
+  ({ log: pageLog, net: pageNet, fwd: pageFwd, book: pageBook, pkt: pagePkt, set: pageSet, help: pageHelp })[S.page]($("#main"));
 }
 const advert = act(async () => { await api("advert", { flood: true }); toast("Ankündigung gesendet"); });
 
-function drawChat(root) {
-  const conv = S.conv, isCh = conv.startsWith("ch:");
-  const c = [...S.meta.channels, ...S.meta.contacts].find(x => x.conv === conv);
-  const max = 160 - (isCh ? bytes(S.meta.settings.name) + 2 : 0);
-  const mute = c.type === 2 || c.type === 4;
-  const inp = h("input", { placeholder: "Nachricht an " + c.name, "aria-label": "Nachricht", autocomplete: "off" });
-  const cnt = h("span", { class: "count" }, String(max)), btn = h("button", { class: "btn go", disabled: true }, "Senden");
-  inp.oninput = () => { const left = max - bytes(inp.value.trim()); cnt.textContent = left; cnt.classList.toggle("over", left < 0); btn.disabled = left < 0 || !inp.value.trim(); };
-  const sub = isCh ? (c.name.startsWith("#") || c.name === "Public" ? "Offener Kanal: Alle mit diesem Kanal können mitlesen" : "Kanal mit eigenem Schlüssel")
-    : (TYPES[c.type] || "Gerät") + ", zuletzt gehört " + ago(c.last_heard) + (c.hops === null ? "" : c.hops ? ", Weg über " + c.hops + (c.hops === 1 ? " Station" : " Stationen") : ", direkt erreichbar");
-  root.replaceChildren(head(c.name, sub, h("button", { class: "btn", onclick: () => isCh ? channelDialog(c) : contactDialog(c) }, "Details")),
-    h("div", { class: "scroll" }, h("div", { class: "log", id: "log" })),
-    mute ? h("div", { class: "compose soft" }, "Dieses Gerät nimmt keine Nachrichten an.")
-      : h("form", { class: "compose", onsubmit: act(async () => { const t = inp.value.trim(); if (btn.disabled) return; btn.disabled = true; try { await api("send", { to: conv, text: t }); inp.value = ""; } finally { inp.oninput(); } }) }, inp, cnt, btn));
-  drawLog(true);
-  if (innerWidth > 720) inp.focus();
+// ---- Log ----
+function pageLog(root) {
+  if (S.to && !find(S.to)) S.to = "";
+  S.to ||= S.meta.channels[0]?.conv || S.meta.contacts.find(writable)?.conv || "";
+  const search = h("input", { type: "search", value: S.q, "aria-label": "Nachrichten suchen", placeholder: "Suchen", style: "width:230px;margin-left:auto", oninput: e => { S.q = e.target.value; S.limit = 300; drawLog(); } });
+  const input = h("input", { id: "text", autocomplete: "off", value: S.draft }), left = h("span", { class: "left num", id: "left" }), btn = h("button", { class: "btn go", style: "min-height:44px;padding:0 26px" }, "Senden");
+  const count = () => { S.draft = input.value; const c = find(S.to), max = 160 - (isCh(S.to) ? bytes(S.meta.settings.name) + 2 : 0), l = max - bytes(input.value.trim()); left.textContent = l; left.classList.toggle("over", l < 0); btn.disabled = !c || l < 0 || !input.value.trim(); };
+  input.oninput = count;
+  const to = h("select", { id: "to", onchange: e => { S.to = e.target.value; count(); } });
+  root.replaceChildren(h("div", { class: "bar" }, h("h1", { style: "margin-right:10px" }, dayName(Date.now() / 1000)), h("div", { id: "chips", style: "display:flex;flex-wrap:wrap;gap:8px" }), search),
+    h("div", { class: "scroll", id: "logbox", style: "padding:0 20px" }),
+    h("form", { class: "compose", onsubmit: act(async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try { await api("send", { to: S.to, text: input.value.trim() }); input.value = ""; if (S.filter !== "all" && !inFilter({ conv: S.to }, S.filter)) S.filter = "all"; $("#logbox").scrollTop = 0; } finally { count(); }
+    }) }, h("label", {}, "An", to), h("label", {}, "Nachricht", input), left, btn));
+  S.recount = count;
+  drawBar(); drawTo(); drawLog();
+  input.focus({ preventScroll: true });
 }
-function drawLog(jump) {
-  const log = $("#log"); if (!log) return;
-  const sc = log.parentElement, end = jump || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
-  const isCh = S.conv.startsWith("ch:"), out = []; let day = "";
-  const ST = { sending: "wird gesendet …", sent: "gesendet", delivered: "zugestellt", failed: "nicht zugestellt" };
-  for (const m of [...S.msgs.values()].filter(m => m.conv === S.conv).sort((a, b) => a.id - b.id).slice(-500)) {
-    const d = new Date(m.time * 1000).toLocaleDateString("de", { weekday: "long", day: "numeric", month: "long" });
-    if (d !== day) out.push(h("div", { class: "day" }, day = d));
-    const info = m.out ? [ST[m.status]] : [m.link, m.hops > 0 && "über " + m.hops + (m.hops === 1 ? " Station" : " Stationen"), m.snr !== undefined && "SNR " + de(m.snr) + " dB", m.rssi !== undefined && de(m.rssi, 0) + " dBm"];
-    out.push(h("div", { class: "msg" + (m.out ? " out" : "") + (m.status === "failed" ? " failed" : "") }, isCh && !m.out && h("b", {}, m.sender || "Unbekannt"), h("p", {}, m.text), h("footer", {}, [time(m.time), ...info].filter(Boolean).join(" · "))));
+function drawTo() {
+  const e = $("#to"), list = [S.meta.channels.map(c => [c.conv, c.name]), S.meta.contacts.filter(writable).map(c => [c.conv, c.name])];
+  if (changed("to", e, [list, S.to])) e.replaceChildren(h("optgroup", { label: "Kanäle" }, list[0].map(([v, n]) => h("option", { value: v, selected: v === S.to }, n))), h("optgroup", { label: "Kontakte" }, list[1].map(([v, n]) => h("option", { value: v, selected: v === S.to }, n))));
+  S.recount();
+}
+function answer(conv) { const c = find(conv); if (c && (isCh(conv) || writable(c))) S.to = conv; if (S.page === "log") { drawTo(); $("#text").focus(); } }
+function drawBar() {
+  const f = [["all", "Alle"], ...S.meta.channels.map(c => [c.conv, c.name]), ["direct", "Direkt"]];
+  if (!isCh(S.filter) && S.filter !== "all" && S.filter !== "direct") f.push([S.filter, name(S.filter)]);
+  const data = f.map(([id, n]) => [id, n, S.filter === id ? 0 : unread(id)]), box = $("#chips");
+  if (changed("chips", box, [data, S.filter])) box.replaceChildren(...data.map(([id, n, u]) => h("button", { class: "chip", "aria-pressed": String(S.filter === id), onclick: () => { S.filter = id; S.fresh.clear(); S.limit = 300; if (id !== "all" && id !== "direct") answer(id); $("#logbox").scrollTop = 0; drawBar(); drawLog(); seen(); drawTop(); } }, n, u > 0 && h("span", { class: "pill" }, u))));
+}
+function drawLog() {
+  const box = $("#logbox"), q = S.q.trim().toLowerCase(), me = S.meta.settings.name;
+  const list = [...S.msgs.values()].filter(m => inFilter(m, S.filter) && (!q || (m.sender + "\n" + m.text).toLowerCase().includes(q))).sort((a, b) => b.id - a.id);
+  const rows = list.slice(0, S.limit).map(m => ({ id: m.id, day: dayName(m.time), t: time(m.time), who: m.out ? me : m.sender || "Unbekannt", conv: m.conv, ch: isCh(m.conv) ? name(m.conv) || "Entfernter Kanal" : m.out ? "Direkt an " + (name(m.conv) || "?") : "Direkt",
+    text: m.text, way: m.out ? OUT[m.status] : wayText(m.path, m.hops), bad: m.status === "failed", snr: m.out ? "" : signal(m, m.link), fwd: (m.fwd || []).map(f => [fwdText(f), fwdClass(f)]), out: m.out, fresh: S.fresh.has(m.id) }));
+  if (!changed("log", box, [rows, list.length > S.limit])) return;
+  if (!rows.length) return put(box, h("div", { style: "padding:48px 0;max-width:520px" }, h("h2", {}, q ? "Nichts gefunden" : "Noch keine Nachrichten"), h("p", { class: "soft", style: "margin:8px 0 16px" }, q ? "Keine Nachricht in dieser Auswahl enthält den gesuchten Text." : "Kündige dich an, damit andere MeshCore-Geräte dich sehen, oder schreib unten die erste Nachricht."), !q && h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")));
+  const old = box.scrollHeight, top = box.scrollTop, today = dayName(Date.now() / 1000), body = [];
+  let day = today;
+  for (const r of rows) {
+    if (r.day !== day) body.push(h("tr", { class: "day" }, h("td", { colSpan: 7 }, day = r.day)));
+    body.push(h("tr", { class: (r.out ? "own" : "") + (r.fresh ? " new" : "") }, h("th", { scope: "row", class: "num soft", style: "font-weight:400" }, r.t), h("td", {}, h("strong", {}, r.who)),
+      h("td", {}, h("button", { class: "plain", title: "Hierher schreiben", onclick: () => answer(r.conv) }, r.ch)), h("td", { class: "t" }, h("button", { class: "plain", style: "white-space:pre-wrap", title: "Einzelheiten", onclick: () => messageDialog(r.id) }, r.text)),
+      h("td", { class: r.bad ? "err" : "soft" }, r.way), h("td", { class: "soft num" }, r.snr), h("td", {}, r.fwd.map(([t, c]) => h("div", { class: c }, t)))));
   }
-  log.replaceChildren(...(out.length ? out : [h("div", { class: "day" }, "Noch keine Nachrichten")]));
-  if (end) sc.scrollTop = sc.scrollHeight;
+  put(box, h("table", { id: "log" }, h("thead", {}, h("tr", {}, [["Zeit", 6], ["Station", 13], ["Kanal", 13], ["Nachricht", 37], ["Weg", 12], ["Empfang", 8], ["Weitergeleitet", 11]].map(([t, w]) => h("th", { scope: "col", style: "width:" + w + "%" }, t)))), h("tbody", {}, body)),
+    list.length > S.limit && h("button", { class: "btn", style: "margin:16px 0", onclick: () => { S.limit += 300; drawLog(); } }, "Ältere anzeigen"));
+  if (top > 4) box.scrollTop = top + (box.scrollHeight - old);   // keep the reading position when rows arrive on top
+}
+function messageDialog(id) {
+  const m = S.msgs.get(id), row = (a, b) => b ? [h("dt", {}, a), h("dd", {}, b)] : [];
+  const known = !m.out && isCh(m.conv) ? S.meta.contacts.filter(c => c.name === m.sender) : [];
+  dialog(m.out ? "Deine Nachricht" : "Nachricht von " + (m.sender || "Unbekannt"), h("p", { style: "white-space:pre-wrap;font-size:17px;overflow-wrap:anywhere" }, m.text),
+    h("dl", {}, row(isCh(m.conv) ? "Kanal" : "Kontakt", name(m.conv) || "entfernt"), row(m.out ? "Gesendet" : "Empfangen", dayName(m.time) + ", " + time(m.time)), !m.out && row("Uhr des Absenders", dayName(m.sender_time) + ", " + time(m.sender_time)),
+      m.out && row("Status", OUT[m.status]), !m.out && row("Weg", m.path?.length ? [m.sender || "Absender", ...m.path.map(p => resolve(p).name), "du"].join(", ") : wayText(m.path, m.hops)), !m.out && row("Verbindung", linkName(m.link)),
+      m.snr !== undefined && row("Empfang", "SNR " + de(m.snr) + " dB, RSSI " + de(m.rssi, 0) + " dBm"), (m.fwd || []).map(f => row("Weitergeleitet", fwdText(f)))),
+    !m.out && isCh(m.conv) && h("p", { class: "note" }, "Namen in Kanälen sind frei wählbar und nicht geprüft."),
+    h("div", { class: "acts" }, !m.out && find(m.conv) && h("button", { class: "btn go", onclick: () => { close(); answer(m.conv); } }, "Antworten"), known.length === 1 && writable(known[0]) && h("button", { class: "btn", onclick: () => { close(); answer(known[0].conv); } }, "Direkt an " + m.sender), copyBtn(m.text, "Text kopieren"), cancel()));
 }
 
-function dialog(title, ...kids) { const d = $("#dlg"); d.replaceChildren(h("h3", {}, title), ...kids); if (!d.open) d.showModal(); return d; }
+// ---- Network map ----
+function pageNet(root) {
+  S.node = S.node && find(S.node) ? S.node : null;
+  root.replaceChildren(h("div", { class: "bar" }, h("h1", { id: "netname", style: "margin-right:auto" }), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Gehört in", h("select", { style: "width:auto", onchange: e => { S.age = +e.target.value; drawNet(); } }, [[1, "den letzten 24 Stunden"], [7, "den letzten 7 Tagen"], [36500, "der ganzen Zeit"]].map(([v, t]) => h("option", { value: String(v), selected: v === S.age }, t)))), h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")),
+    h("div", { class: "net" }, h("div", { id: "stage" }), h("aside", { id: "side", "aria-label": "Einzelheiten" })));
+  drawNet();
+}
+function graph() {
+  const nodes = new Map([["me", { id: "me", name: S.meta.settings.name, me: true, n: new Set() }]]), edges = new Map();
+  const heard = S.meta.contacts.filter(c => c.heard && Date.now() / 1000 - c.heard.time < S.age * 86400).sort((a, b) => b.heard.time - a.heard.time);
+  const add = (id, name) => { if (!nodes.has(id)) { const c = find(id); nodes.set(id, { id, name, type: c?.type, unk: !c, time: c?.heard?.time, n: new Set() }); } return nodes.get(id); };
+  for (const c of heard.slice(0, 150)) {
+    const chain = [{ id: c.conv, name: c.name }, ...c.heard.path.map(resolve), { id: "me" }];
+    chain.forEach(x => x.id !== "me" && add(x.id, x.name));
+    for (let i = 0; i + 1 < chain.length; i++) {
+      const [a, b] = [chain[i].id, chain[i + 1].id].sort();
+      if (a === b) continue;
+      nodes.get(a).n.add(b); nodes.get(b).n.add(a);
+      const k = a + "|" + b, last = b === "me" || a === "me";
+      if (!edges.has(k)) edges.set(k, { a, b, link: last ? c.heard.link : "", snr: last ? c.heard.snr : undefined });   // newest first
+    }
+  }
+  const me = nodes.get("me"), order = [me];
+  me.depth = 0; me.kids = [];
+  for (const x of order) for (const id of [...x.n].sort()) { const y = nodes.get(id); if (y.depth === undefined) { y.depth = x.depth + 1; y.up = x; y.kids = []; x.kids.push(y); order.push(y); } }
+  for (const x of [...order].reverse()) x.leaves = x.kids.reduce((s, k) => s + k.leaves, 0) || 1;
+  (function place(x, from, to) { x.ang = (from + to) / 2; let a = from; for (const k of x.kids) { const w = (to - from) * k.leaves / x.leaves; place(k, a, a + w); a += w; } })(me, -Math.PI * .75, Math.PI * 1.25);
+  return { list: order, edges: [...edges.values()], nodes, total: heard.length, max: Math.max(1, ...order.map(x => x.depth)) };
+}
+function drawNet() {
+  const g = graph(), st = $("#stage"), W = st.clientWidth, H = st.clientHeight, others = g.list.length - 1;
+  $("#netname").textContent = others ? plural(others, "Gerät im Netz", "Geräte im Netz") : "Netz";
+  if (S.node && !g.nodes.has(S.node) && !find(S.node)) S.node = null;
+  drawSide(g);
+  const old = x => x.time && Date.now() / 1000 - x.time > 86400;
+  if (!changed("net", st, [g.list.map(x => [x.id, x.name, x.type, x.up?.id, old(x)]), g.edges, S.node, W, H])) return;
+  if (!others) return st.replaceChildren(h("div", { style: "position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px" }, h("h2", {}, "Noch kein Gerät gehört"), h("p", { class: "soft", style: "max-width:420px;margin-top:8px" }, "Die Karte füllt sich, sobald sich andere MeshCore-Geräte ankündigen oder dir schreiben.")));
+  const cx = W / 2, cy = (H - 24) / 2, rx = Math.max(90, W / 2 - 80), ry = Math.max(90, H / 2 - 74), svg = s("svg", { "aria-hidden": "true" }), hot = new Set();
+  const pos = x => [cx + rx * x.depth / g.max * Math.cos(x.ang), cy + ry * x.depth / g.max * Math.sin(x.ang)];
+  for (let x = g.nodes.get(S.node); x?.up; x = x.up) hot.add([x.id, x.up.id].sort().join("|"));
+  const names = [];
+  for (let d = 1; d <= g.max; d++) {
+    svg.append(s("ellipse", { cx, cy, rx: rx * d / g.max, ry: ry * d / g.max, class: "ring" }));
+    if (d > 4) continue;
+    const at = [...Array(24)].map((_, i) => { const a = i * Math.PI / 12, p = [cx + rx * d / g.max * Math.cos(a), cy + ry * d / g.max * Math.sin(a)]; return [p, Math.min(110, ...g.list.map(x => { const [u, v] = pos(x); return Math.hypot((u - p[0]) * .6, v + 14 - p[1]); })) + (Math.abs(i - 6) < 1 ? 12 : 0) + Math.sin(a) * 6]; }).sort((x, y) => y[1] - x[1])[0][0];   // free spot on the ring
+    names.push(h("span", { class: "ringname", style: `left:${at[0]}px;top:${at[1]}px` }, d === 1 ? "direkt" : "über " + (d - 1) + " Repeater"));
+  }
+  for (const e of g.edges) {
+    const [x1, y1] = pos(g.nodes.get(e.a)), [x2, y2] = pos(g.nodes.get(e.b));
+    const w = e.snr === undefined ? 2 : Math.max(1.5, Math.min(7, 1.5 + (e.snr + 10) / 4));
+    svg.append(s("line", { x1, y1, x2, y2, "stroke-width": w, class: "edge" + (hot.has(e.a + "|" + e.b) ? " hot" : "") + (e.link === "LAN" ? " lan" : "") }));
+  }
+  st.className = others > 28 ? "dense" : "";
+  st.replaceChildren(svg, ...names, ...g.list.map(x => { const [l, t] = pos(x); return h("button", { class: "node" + (x.me ? " me" : "") + (x.type === 2 || x.type === 3 || x.unk && !x.me ? " rep" : "") + (x.unk && !x.me ? " unk" : "") + (old(x) ? " old" : ""), style: `left:${l}px;top:${t}px`, "aria-pressed": String(S.node === x.id), "aria-label": x.name, title: x.name,
+    onclick: () => { S.node = S.node === x.id || x.me ? null : x.id; drawNet(); } }, h("b", { "aria-hidden": "true" }, x.me ? "Du" : x.unk ? "?" : [...x.name][0].toUpperCase()), !x.me && h("span", { "aria-hidden": "true" }, x.name)); }),
+    h("div", { class: "legend" }, "Dicke Linie: guter Empfang. Gestrichelte Linie: Netzwerk. Quadrat: Repeater." + (g.total > 150 ? " Gezeigt werden die 150 zuletzt gehörten von " + g.total + " Geräten." : "")));
+}
+function drawSide(g) {
+  const box = $("#side"), c = S.node && find(S.node), x = g.nodes.get(S.node), lost = S.meta.contacts.filter(k => !k.heard);
+  const last = c ? [...S.msgs.values()].filter(m => m.conv === c.conv).slice(-3).map(m => [(m.out ? "Du" : m.sender) + ", " + stamp(m.time), m.text]) : [];
+  if (!changed("side", box, [S.node, c, x?.name, x?.up?.id, last, lost.map(k => k.conv), Math.floor(Date.now() / 60000)])) return;
+  if (!S.node) return put(box, h("h2", {}, "Gerät auswählen"), h("p", { class: "soft", style: "margin:8px 0 22px" }, "Klicke auf ein Gerät, um seinen Weg und die Einzelheiten zu sehen. Du bist in der Mitte."),
+    lost.length > 0 && [h("h2", {}, "Weg noch unbekannt"), h("p", { class: "soft", style: "margin:6px 0 10px" }, "Diese Kontakte wurden seit der Einrichtung der Karte noch nicht gehört."), h("ul", { style: "padding-left:18px;margin:0" }, lost.slice(0, 50).map(k => h("li", {}, k.name)))]);
+  if (!c) return box.replaceChildren(h("h2", {}, x?.name || "Unbekannt"), h("p", { class: "soft", style: "margin-top:8px" }, "Dieser Repeater gibt Pakete weiter, ist aber keinem Kontakt eindeutig zuzuordnen. Sobald er sich ankündigt, erscheint sein Name."));
+  const way = [...(c.heard?.path || [])].map(p => resolve(p).name);
+  put(box, h("h2", {}, c.name), h("dl", {}, h("dt", {}, "Art"), h("dd", {}, TYPES[c.type] || "Gerät"), h("dt", {}, "Gehört"), h("dd", {}, ago(c.heard?.time || c.last_heard)), c.heard && [h("dt", {}, "Verbindung"), h("dd", {}, linkName(c.heard.link))],
+      c.heard?.snr !== undefined && [h("dt", {}, "Empfang"), h("dd", {}, "SNR " + de(c.heard.snr) + " dB, RSSI " + de(c.heard.rssi, 0) + " dBm" + (way.length ? " (letzte Strecke)" : ""))]),
+    c.heard && [h("h2", { style: "font-size:17px" }, "Weg zu dir"), h("ol", {}, [c.name, ...way, S.meta.settings.name + " (du)"].map(t => h("li", {}, t)))],
+    last.length > 0 && [h("h2", { style: "font-size:17px" }, "Letzte Nachrichten"), last.map(([a, t]) => h("div", { style: "margin:10px 0" }, h("div", { class: "soft", style: "font-size:14px" }, a), h("div", { style: "overflow-wrap:anywhere" }, t)))],
+    h("div", { class: "acts" }, writable(c) && h("button", { class: "btn go", onclick: () => { S.to = c.conv; go("log", c.conv); } }, "Nachricht schreiben"), h("button", { class: "btn", onclick: () => contactDialog(c) }, "Details")));
+}
+addEventListener("resize", () => { if (S.page === "net" && S.meta) drawNet(); });
+
+// ---- Dialog helpers ----
+function dialog(title, ...kids) { const d = $("#dlg"); d.replaceChildren(h("h2", {}, title), ...kids.flat(3).filter(Boolean)); if (!d.open) d.showModal(); return d; }
 const close = () => $("#dlg").close();
 const cancel = (t = "Schließen") => h("button", { class: "btn", type: "button", onclick: close }, t);
-const copyBtn = text => h("button", { class: "btn", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(text); toast("Kopiert"); } catch { toast("Kopieren nicht möglich, bitte den Text markieren"); } } }, "Kopieren");
-function confirmBtn(label, sure, f) { let armed = false; const b = h("button", { class: "btn bad", type: "button", onclick: e => { if (!armed) { armed = true; b.textContent = sure; return; } act(f)(e); } }, label); return b; }
+const copyBtn = (text, label = "Kopieren") => h("button", { class: "btn", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(text); toast("Kopiert"); } catch { toast("Kopieren nicht möglich, bitte den Text markieren"); } } }, label);
+function confirmBtn(label, sure, f, cls = "btn bad") { let armed = false; const b = h("button", { class: cls, type: "button", onclick: e => { if (!armed) { armed = true; b.textContent = sure; return; } act(f)(e); } }, label); return b; }
+const F = (t, i, wide) => h("label", { class: "f" + (wide ? " wide" : "") }, t, i);
+const opt = (v, t, sel) => h("option", { value: v, selected: v === sel }, t);
+const check = (i, t, sub) => h("label", { class: "check" }, i, h("span", {}, h("strong", {}, t), sub && h("div", { class: "soft" }, sub)));
 
+// ---- Address book ----
+function pageBook(root) { root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "page", id: "book" }))); drawBook(); }
+function drawBook() {
+  const box = $("#book"), cs = [...S.meta.contacts].sort((a, b) => b.last_heard - a.last_heard);
+  if (!changed("book", box, [S.meta.channels, cs, Math.floor(Date.now() / 60000)])) return;
+  const heads = (...t) => h("thead", {}, h("tr", {}, t.map(x => h("th", { scope: "col", style: "position:static" }, x || h("span", { "aria-label": "Aktionen" })))));
+  const write = conv => h("button", { class: "btn small", onclick: () => { S.to = conv; go("log", conv); } }, "Öffnen");
+  const acts = (...b) => h("td", {}, h("div", { style: "display:flex;gap:6px;justify-content:flex-end" }, b));
+  box.replaceChildren(h("div", { class: "title" }, h("div", {}, h("h1", {}, "Kanäle")), h("button", { class: "btn go", onclick: channelAdd }, "Kanal hinzufügen")),
+    h("table", {}, heads("Name", "Art", ""), h("tbody", {}, S.meta.channels.map(c => h("tr", {}, h("th", { scope: "row" }, c.name), h("td", { class: "soft" }, c.name === "Public" || c.name[0] === "#" ? "Offen, alle können mitlesen" : "Eigener Schlüssel"), acts(write(c.conv), h("button", { class: "btn small", onclick: () => channelDialog(c) }, "Details")))))),
+    h("div", { class: "title", style: "margin-top:38px" }, h("div", {}, h("h1", {}, "Kontakte"), h("p", { class: "soft" }, "Geräte erscheinen von selbst, sobald sie sich ankündigen.")), h("button", { class: "btn go", onclick: contactAdd }, "Kontakt hinzufügen")),
+    cs.length ? h("table", {}, heads("Name", "Art", "Zuletzt gehört", "Weg", "Empfang", ""), h("tbody", {}, cs.map(c => h("tr", {}, h("th", { scope: "row" }, c.name), h("td", { class: "soft" }, TYPES[c.type] || "Gerät"), h("td", { class: "soft" }, ago(c.heard?.time || c.last_heard)), h("td", { class: "soft" }, c.heard ? wayText(c.heard.path, c.heard.path.length) : "unbekannt"), h("td", { class: "soft num" }, c.heard ? signal(c.heard, c.heard.link) : ""), acts(writable(c) && write(c.conv), h("button", { class: "btn small", onclick: () => contactDialog(c) }, "Details")))))) : h("p", { class: "soft" }, "Noch keine Kontakte."));
+}
 function channelDialog(c) {
-  dialog(c.name, h("p", { class: "soft" }, "Wer diesen Schlüssel hat, kann alle Nachrichten im Kanal lesen und schreiben."), h("div", { class: "keybox mono" }, c.key),
+  dialog(c.name, h("p", { class: "note" }, "Wer diesen Schlüssel hat, kann alle Nachrichten im Kanal lesen und schreiben."), h("div", { class: "box" }, c.key),
     h("div", { class: "acts" }, copyBtn(c.key), confirmBtn("Kanal entfernen", "Wirklich entfernen?", async () => { await api("channels/remove", { conv: c.conv }); close(); }), cancel()));
 }
 function contactDialog(c) {
-  dialog(c.name, h("p", { class: "soft" }, "Öffentlicher Schlüssel"), h("div", { class: "keybox mono" }, c.conv.slice(2)),
-    h("p", { class: "soft" }, "Kommt nichts an, kannst du den gelernten Weg verwerfen. Die nächste Nachricht sucht dann einen neuen."),
-    h("div", { class: "acts" }, h("button", { class: "btn", onclick: act(async () => { await api("contacts/reset-path", { conv: c.conv }); toast("Weg verworfen"); close(); }) }, "Weg verwerfen"),
-      confirmBtn("Kontakt entfernen", "Wirklich entfernen?", async () => { await api("contacts/remove", { conv: c.conv }); close(); }), cancel()));
+  dialog(c.name, h("p", { class: "note" }, "Öffentlicher Schlüssel"), h("div", { class: "box" }, c.conv.slice(2)), h("p", { class: "note" }, "Kommt nichts an, kannst du den gelernten Weg verwerfen. Die nächste Nachricht sucht dann einen neuen."),
+    h("div", { class: "acts" }, h("button", { class: "btn", onclick: act(async () => { await api("contacts/reset-path", { conv: c.conv }); toast("Weg verworfen"); close(); }) }, "Weg verwerfen"), confirmBtn("Kontakt entfernen", "Wirklich entfernen?", async () => { await api("contacts/remove", { conv: c.conv }); close(); }), cancel()));
 }
-$("#addch").onclick = () => {
-  const n = h("input", { maxlength: "31", required: true, placeholder: "z. B. Familie oder #hamburg" }), k = h("input", { class: "mono", placeholder: "leer lassen für einen neuen Kanal" });
-  dialog("Kanal hinzufügen", h("form", { onsubmit: act(async () => { const r = await api("channels", { name: n.value, key: k.value }); await poll(); close(); go("chat", r.conv); }) },
-    h("div", { class: "grid" }, h("label", { class: "f wide" }, "Name", n), h("label", { class: "f wide" }, "Schlüssel, wenn du einem bestehenden Kanal beitrittst", k)),
-    h("p", { class: "soft" }, "Namen mit # sind offene Kanäle: Jeder kann mit demselben Namen beitreten."), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))));
-};
-$("#addct").onclick = act(async () => {
-  const { card } = await api("card"), i = h("input", { class: "mono", placeholder: "meshcore://…", required: true });
-  dialog("Kontakt hinzufügen", h("form", { onsubmit: act(async () => { await api("contacts/import", { card: i.value }); close(); toast("Kontakt hinzugefügt"); }) },
-    h("label", { class: "f" }, "Kontakt-Link der anderen Person", i), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))),
-    h("p", { class: "soft", style: "margin-top:20px" }, "Dein eigener Kontakt-Link zum Weitergeben"), h("div", { class: "keybox mono" }, card), h("div", { class: "acts" }, copyBtn(card)));
+function channelAdd() {
+  const n = h("input", { maxlength: "31", required: true, placeholder: "z. B. Familie oder #hamburg" }), k = h("input", { placeholder: "leer lassen für einen neuen Kanal" });
+  dialog("Kanal hinzufügen", h("form", { onsubmit: act(async () => { await api("channels", { name: n.value, key: k.value }); close(); toast("Kanal hinzugefügt"); }) }, h("div", { class: "grid" }, F("Name", n, true), F("Schlüssel, wenn du einem bestehenden Kanal beitrittst", k, true)),
+    h("p", { class: "note" }, "Namen mit # sind offene Kanäle: Jeder kann mit demselben Namen beitreten."), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))));
+}
+const contactAdd = act(async () => {
+  const { card } = await api("card"), i = h("input", { placeholder: "meshcore://…", required: true });
+  dialog("Kontakt hinzufügen", h("form", { onsubmit: act(async () => { await api("contacts/import", { card: i.value }); close(); toast("Kontakt hinzugefügt"); }) }, F("Kontakt-Link der anderen Person", i), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))),
+    h("p", { class: "note", style: "margin-top:24px" }, "Dein eigener Kontakt-Link zum Weitergeben"), h("div", { class: "box" }, card), h("div", { class: "acts" }, copyBtn(card)));
 });
 
-const srcName = s => ({ any: "Alle Nachrichten", contacts: "Alle Direktnachrichten", channels: "Alle Kanäle" })[s] || name(s) || "Entfernter Eintrag";
-function drawRules() {
-  const box = $("#rules"); if (!box) return;
-  drawMail();
-  const rows = S.meta.rules.map(r => h("div", { class: "rule" },
-    h("input", { type: "checkbox", checked: r.enabled, "aria-label": "Aktiv", onchange: act(async e => { await api("rules", { ...r, enabled: e.target.checked }); }) }),
-    h("div", { class: "n" }, h("div", {}, srcName(r.source) + " → " + (r.action === "webhook" ? r.target : name(r.target) || "Entfernter Eintrag")),
-      h("small", { class: "soft" }, [r.contains && "nur mit „" + r.contains + "“", r.state.error ? "Letzter Versuch: " + r.state.error : r.state.last ? r.state.ok + " weitergeleitet, zuletzt " + ago(r.state.last) : "Noch nichts weitergeleitet"].filter(Boolean).join(" · "))),
-    h("button", { class: "btn", onclick: () => ruleDialog(r) }, "Bearbeiten")));
-  box.replaceChildren(h("div", { class: "card" }, h("h3", {}, "Regeln"), h("p", {}, "Jede Regel nimmt passende Nachrichten und gibt sie an einen Kanal, einen Kontakt oder eine Webadresse weiter."),
-    rows, h("div", { class: "acts" }, h("button", { class: "btn go", onclick: () => ruleDialog() }, "Neue Regel"))));
-}
-const scriptCard = () => h("div", { class: "card" }, h("h3", {}, "Aus anderen Programmen senden"), h("p", {}, "Skripte auf diesem PC können Nachrichten ins Netz geben, zum Beispiel mit PowerShell:"),
-      h("div", { class: "keybox mono" }, `Invoke-RestMethod ${location.origin}/api/send -Method Post -ContentType "application/json; charset=utf-8" -Body '{"to":"Public","text":"Hallo"}'`));
-// The form is built once so that updates never overwrite what is being typed.
-function mailCards() {
-  const m = S.meta.mail;
-  const F = { to: h("input", { type: "email", required: true, value: m.to, placeholder: "name@beispiel.de" }), user: h("input", { required: true, value: m.user, autocomplete: "off", spellcheck: false }),
-    pw: h("input", { type: "password", id: "mailpw", autocomplete: "new-password" }), from: h("input", { type: "email", required: true, value: m.from }),
-    host: h("input", { required: true, value: m.host, spellcheck: false }), port: h("input", { type: "number", required: true, min: "1", max: "65535", value: String(m.port) }) };
-  const f = (t, i, wide) => h("label", { class: "f" + (wide ? " wide" : "") }, t, i);
-  const save = act(async () => {
-    await api("mail/settings", { to: F.to.value, user: F.user.value, password: F.pw.value, from: F.from.value, host: F.host.value, port: +F.port.value });
-    F.pw.value = ""; toast("Postfach gespeichert");
-  });
-  return h("div", { class: "card", id: "mail" }, h("h3", {}, "Mail"), h("p", {}, "Jede neue Nachricht in einem aktiven Kanal geht mit Absender und Inhalt als Mail an die Empfängeradresse."),
-    h("div", { id: "mailstate" }), h("div", { id: "mailch" }),
-    h("div", { class: "note" }, "Die Nachrichten verlassen damit das verschlüsselte Funknetz und liegen lesbar im Postfach des Empfängers."),
-    h("form", { onsubmit: save }, h("div", { class: "grid" }, f("Empfängeradresse", F.to, true)),
-      h("h3", { style: "margin-top:22px" }, "Postfach für den Versand"),
-      h("div", { class: "grid" }, f("Mailserver-Benutzername", F.user), f("Passwort", F.pw), f("Absenderadresse", F.from, true), f("Postausgangsserver (SMTP)", F.host), f("Port (SSL/TLS)", F.port)),
-      h("div", { class: "acts" }, h("button", { class: "btn go" }, "Postfach speichern"),
-        h("button", { class: "btn", type: "button", id: "mailtest", onclick: act(() => api("mail/test", {})) }, "Testmail senden"), h("span", { class: "soft", id: "mailres", role: "status" }))));
-}
-let mailShown = "";
-function drawMail() {
-  const box = $("#mailch"); if (!box) return;
-  const m = S.meta.mail, key = JSON.stringify([S.meta.channels, m.channels]);
-  if (mailShown !== key || !box.firstChild) {
-    mailShown = key;
-    box.replaceChildren(...(S.meta.channels.length ? S.meta.channels.map(c => h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.channels.includes(c.conv),
-      onchange: act(async e => { const on = e.target.checked; try { await api("mail/channels", { conv: c.conv, active: on }); } catch (x) { e.target.checked = !on; throw x; } }) }), h("span", {}, c.name)))
-      : [h("p", { class: "soft" }, "Noch kein Kanal eingerichtet. Lege links unter Kanäle einen an.")]));
+// ---- Forwarding ----
+const SRC = { any: "Alle Nachrichten", contacts: "Direktnachrichten", channels: "Alle Kanäle" };
+const srcName = x => SRC[x] || name(x) || "Entfernter Eintrag";
+const dstName = r => r.action === "webhook" ? host(r.target) : name(r.target) || "Entfernter Eintrag";
+const inMatrix = r => !r.contains && (r.source === "contacts" || (isCh(r.source) && name(r.source)));
+function pageFwd(root) { root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "page" }, h("div", { id: "matrix" }), h("div", { id: "rules" }), mailPanel(), scriptPanel()))); drawFwd(); }
+function drawFwd() {
+  const M = S.meta, rows = [...M.channels.map(c => [c.conv, c.name]), ["contacts", "Direktnachrichten"]], cols = new Map(), box = $("#matrix");
+  for (const r of M.rules.filter(inMatrix)) { const k = [r.action, r.target, r.format].join("|"); (cols.get(k) || cols.set(k, []).get(k)).push(r); }
+  const lastOk = {};
+  for (const m of S.msgs.values()) for (const f of m.fwd || []) if (f.state === "ok") { const k = isCh(m.conv) ? m.conv : "contacts"; lastOk[k] = Math.max(lastOk[k] || 0, f.time); }
+  if (changed("matrix", box, [rows, [...cols], M.mail.channels, M.mail.to, M.mail.ready, lastOk, M.contacts.map(c => c.name)])) {
+    const cell = (on, label, set) => h("td", { style: "vertical-align:middle" }, h("input", { type: "checkbox", checked: on, "aria-label": label, onchange: act(async e => { const v = e.target.checked; try { await set(v); } catch (x) { e.target.checked = !v; throw x; } }) }));
+    const col = (n, sub, extra) => h("th", { scope: "col", style: "position:static;color:var(--text);vertical-align:bottom" }, h("div", { style: "font-size:16px;font-weight:700" }, n), h("div", { style: "font-weight:400;color:var(--soft)" }, sub), extra);
+    box.replaceChildren(h("div", { class: "title" }, h("div", {}, h("h1", {}, "Wer bekommt was?"), h("p", { class: "soft" }, "Ein Häkchen verbindet die Quelle in der Zeile mit dem Ziel in der Spalte.")), h("button", { class: "btn go", onclick: targetDialog }, "Ziel hinzufügen")),
+      h("div", { style: "overflow-x:auto" }, h("table", { style: "min-width:" + (460 + cols.size * 170) + "px" }, h("thead", {}, h("tr", {}, col("Quelle", "Kanäle und Direktnachrichten"), col("Mail", M.mail.ready ? M.mail.to : "Postfach noch nicht eingerichtet"),
+        [...cols.values()].map(rs => { const err = rs.map(r => r.state.error).find(Boolean); return col(dstName(rs[0]), rs[0].action === "webhook" ? (rs[0].format === "text" ? "Webadresse, nur Text" : "Webadresse, JSON") : isCh(rs[0].target) ? "Kanal, mit Absendername" : "Kontakt, mit Absendername", [err && h("div", { class: "err" }, err),
+          confirmBtn("Ziel entfernen", "Wirklich entfernen?", async () => { for (const r of rs) await api("rules/remove", { id: r.id }); }, "plain bad")]); }))),
+        h("tbody", {}, rows.map(([id, n]) => h("tr", {}, h("th", { scope: "row" }, n, h("div", { class: "soft", style: "font-weight:400;font-size:14px" }, lastOk[id] ? "Zuletzt weitergeleitet: " + stamp(lastOk[id]) : "Noch nichts weitergeleitet")),
+          cell(M.mail.channels.includes(id), n + " an Mail", on => api("mail/channels", { conv: id, active: on })),
+          [...cols.values()].map(rs => { const r = rs.find(x => x.source === id), c = rs[0]; return c.target === id ? h("td", { class: "soft" }, "–") : cell(!!r?.enabled, n + " an " + dstName(c), on => api("rules", r ? { ...r, enabled: on } : { source: id, contains: "", action: c.action, target: c.target, format: c.format, enabled: on })); })))))),
+      h("p", { class: "note" }, "Weitergeleitete Nachrichten verlassen das verschlüsselte Funknetz oder werden für die Empfänger des Ziels lesbar."));
   }
-  const n = m.channels.length, waiting = m.queued ? m.queued + (m.queued === 1 ? " Mail wartet" : " Mails warten") : "";
-  const text = !m.ready ? "Postfach noch nicht vollständig eingerichtet, es wird nichts verschickt" : m.paused ? "Versand angehalten: " + m.error : m.error ? m.error : !n ? "Kein Kanal aktiv" : n === 1 ? "1 Kanal aktiv" : n + " Kanäle aktiv";
-  const cls = m.paused ? "" : !m.ready || m.error || !n ? " wait" : " up";
-  $("#mailstate").replaceChildren(h("div", { class: "link" }, h("span", { class: "dot" + cls }), [text, waiting, m.sent && m.sent + (m.sent === 1 ? " Mail" : " Mails") + " verschickt, zuletzt " + ago(m.last)].filter(Boolean).join(" · ")));
+  const rest = M.rules.filter(r => !inMatrix(r)), rb = $("#rules");
+  if (changed("rules", rb, [rest, M.contacts.map(c => c.name)])) put(rb, h("div", { class: "title", style: "margin:30px 0 10px" }, h("div", {}, h("h2", {}, "Regeln mit Textfilter"), h("p", { class: "soft" }, "Leiten nur Nachrichten weiter, die einen bestimmten Text enthalten.")), h("button", { class: "btn", onclick: () => ruleDialog() }, "Regel hinzufügen")),
+    rest.length > 0 && h("table", {}, h("tbody", {}, rest.map(r => h("tr", {}, h("td", { style: "width:44px" }, h("input", { type: "checkbox", checked: r.enabled, "aria-label": "Aktiv", onchange: act(e => api("rules", { ...r, enabled: e.target.checked })) })), h("th", { scope: "row" }, srcName(r.source) + " an " + dstName(r), h("div", { style: "font-weight:400;font-size:14px", class: r.state.error ? "err" : "soft" }, [r.contains ? "Nur mit „" + r.contains + "“" : "Ohne Filter", r.state.error || (r.state.last ? "zuletzt " + ago(r.state.last) : "")].filter(Boolean).join(", "))), h("td", { style: "text-align:right" }, h("button", { class: "btn small", onclick: () => ruleDialog(r) }, "Bearbeiten")))))));
+  drawMail();
+}
+function targetFields(r) {
+  const groups = sel => [h("optgroup", { label: "Kanäle" }, S.meta.channels.map(c => opt(c.conv, c.name, sel))), h("optgroup", { label: "Kontakte" }, S.meta.contacts.filter(writable).map(c => opt(c.conv, c.name, sel)))];
+  const kind = h("select", {}, opt("mesh", "Kanal oder Kontakt", r.action), opt("webhook", "Webadresse (Webhook)", r.action)), conv = h("select", {}, groups(r.target)), url = h("input", { type: "url", placeholder: "https://…", value: r.action === "webhook" ? r.target : "" }), fmt = h("select", {}, opt("json", "JSON mit allen Angaben", r.format), opt("text", "Nur Text", r.format));
+  const a = F("Ziel", conv, true), b = F("Adresse", url, true), c = F("Format", fmt, true), sw = () => { a.hidden = kind.value !== "mesh"; b.hidden = c.hidden = !a.hidden; };
+  kind.onchange = sw; sw();
+  return { groups, els: [F("Weiterleiten an", kind, true), a, b, c], get: () => ({ action: kind.value, target: kind.value === "mesh" ? conv.value : url.value.trim(), format: fmt.value }) };
+}
+function targetDialog() {
+  const t = targetFields({ action: "webhook", target: "", format: "json" }), src = [...S.meta.channels.map(c => [c.conv, c.name]), ["contacts", "Direktnachrichten"]].map(([id, n]) => [id, h("input", { type: "checkbox" }), n]);
+  dialog("Ziel hinzufügen", h("form", { onsubmit: act(async () => {
+    const x = t.get(), ids = src.filter(q => q[1].checked && q[0] !== x.target).map(q => q[0]);
+    if (!ids.length) throw new Error("Bitte mindestens eine andere Quelle ankreuzen");
+    for (const id of ids) if (!S.meta.rules.some(r => inMatrix(r) && r.source === id && r.action === x.action && r.target === x.target && r.format === x.format)) await api("rules", { ...x, source: id, contains: "", enabled: true });
+    close();
+  }) }, h("div", { class: "grid" }, t.els), h("p", { class: "note" }, "Diese Quellen weiterleiten:"), h("div", { style: "max-height:200px;overflow:auto" }, src.map(q => h("label", { class: "check", style: "padding:6px 0" }, q[1], q[2]))), h("div", { class: "acts" }, h("button", { class: "btn go" }, "Hinzufügen"), cancel("Abbrechen"))));
+}
+function ruleDialog(r = { enabled: true, source: "any", contains: "", action: "mesh", target: "", format: "json" }) {
+  const t = targetFields(r), src = h("select", {}, Object.entries(SRC).map(([v, n]) => opt(v, n, r.source)), t.groups(r.source)), has = h("input", { value: r.contains, required: true, placeholder: "z. B. ALARM" });
+  dialog(r.id ? "Regel bearbeiten" : "Regel hinzufügen", h("form", { onsubmit: act(async () => { await api("rules", { id: r.id || "", enabled: r.enabled, source: src.value, contains: has.value, ...t.get() }); close(); }) },
+    h("div", { class: "grid" }, F("Quelle", src, true), F("Nachricht enthält (Groß- und Kleinschreibung beachten)", has, true), t.els),
+    h("div", { class: "acts" }, h("button", { class: "btn go" }, "Speichern"), r.id && confirmBtn("Löschen", "Wirklich löschen?", async () => { await api("rules/remove", { id: r.id }); close(); }), cancel("Abbrechen"))));
+}
+// Built once per visit so that updates never overwrite what is being typed.
+function mailPanel() {
+  const m = S.meta.mail, I = { to: h("input", { type: "email", required: true, value: m.to, placeholder: "name@beispiel.de" }), user: h("input", { required: true, value: m.user, autocomplete: "off", spellcheck: false }), pw: h("input", { type: "password", id: "mailpw", autocomplete: "new-password" }),
+    from: h("input", { type: "email", required: true, value: m.from }), host: h("input", { required: true, value: m.host, spellcheck: false }), port: h("input", { type: "number", required: true, min: "1", max: "65535", value: String(m.port) }) };
+  return h("section", { class: "panel", id: "mail" }, h("h2", {}, "Mailpostfach"), h("div", { class: "state", id: "mailstate", style: "margin:4px 0 14px" }),
+    h("form", { onsubmit: act(async () => { await api("mail/settings", { to: I.to.value, user: I.user.value, password: I.pw.value, from: I.from.value, host: I.host.value, port: +I.port.value }); I.pw.value = ""; toast("Postfach gespeichert"); }) },
+      h("div", { class: "grid" }, F("Empfängeradresse", I.to), F("Mailserver-Benutzername", I.user), F("Passwort", I.pw), F("Absenderadresse", I.from), F("Postausgangsserver (SMTP)", I.host), F("Port (SSL/TLS)", I.port)),
+      h("div", { class: "acts" }, h("button", { class: "btn go" }, "Postfach speichern"), h("button", { class: "btn", type: "button", id: "mailtest", onclick: act(() => api("mail/test", {})) }, "Testmail senden"), h("span", { id: "mailres", role: "status" }))));
+}
+function drawMail() {
+  const m = S.meta.mail, n = m.channels.length, text = !m.ready ? "Noch nicht vollständig eingerichtet, es wird nichts verschickt" : m.paused ? "Versand angehalten: " + m.error : m.error || (n ? "Bereit" : "Bereit, aber oben ist noch keine Quelle angekreuzt");
+  $("#mailstate").replaceChildren(h("i", { class: "dot" + (m.paused ? "" : !m.ready || m.error || !n ? " wait" : " up") }), h("span", {}, [text, m.queued && plural(m.queued, "Mail wartet", "Mails warten"), m.sent && plural(m.sent, "Mail", "Mails") + " seit dem Start verschickt, zuletzt " + ago(m.last)].filter(Boolean).join(", ")));
   $("#mailpw").placeholder = m.has_password ? "gespeichert" : "";
   $("#mailtest").disabled = !m.ready || m.testing;
   $("#mailres").textContent = m.testing ? "Testmail wird gesendet …" : m.test === "ok" ? "Testmail verschickt an " + m.to : m.test;
 }
-function ruleDialog(r = { enabled: true, source: "contacts", contains: "", action: "mesh", target: "", format: "json" }) {
-  const opt = (v, t, sel) => h("option", { value: v, selected: v === sel }, t);
-  const all = sel => [h("optgroup", { label: "Kanäle" }, S.meta.channels.map(c => opt(c.conv, c.name, sel))), h("optgroup", { label: "Kontakte" }, S.meta.contacts.filter(c => c.type !== 2 && c.type !== 4).map(c => opt(c.conv, c.name, sel)))];
-  const src = h("select", {}, opt("any", "Alle Nachrichten", r.source), opt("contacts", "Alle Direktnachrichten", r.source), opt("channels", "Alle Kanäle", r.source), all(r.source));
-  const has = h("input", { value: r.contains, placeholder: "optional" });
-  const actn = h("select", {}, opt("mesh", "Kanal oder Kontakt", r.action), opt("webhook", "Webadresse (Webhook)", r.action));
-  const conv = h("select", {}, all(r.target)), url = h("input", { type: "url", placeholder: "https://…", value: r.action === "webhook" ? r.target : "" });
-  const fmt = h("select", {}, opt("json", "JSON mit allen Angaben", r.format), opt("text", "Nur Text", r.format));
-  const a = h("div", {}, h("label", { class: "f" }, "Ziel", conv), h("div", { class: "note" }, "Der ursprüngliche Text wird für alle Empfänger des Ziels lesbar. Höchstens 6 Nachrichten pro Minute, damit der Funkkanal frei bleibt."));
-  const b = h("div", {}, h("div", { class: "grid" }, h("label", { class: "f wide" }, "Adresse", url), h("label", { class: "f wide" }, "Format", fmt)), h("div", { class: "note" }, "Die Nachrichten verlassen damit das verschlüsselte Funknetz und gehen im Klartext an diesen Dienst."));
-  const sw = () => { a.hidden = actn.value !== "mesh"; b.hidden = !a.hidden; }; actn.onchange = sw; sw();
-  dialog(r.id ? "Regel bearbeiten" : "Neue Regel", h("form", { onsubmit: act(async () => { await api("rules", { id: r.id || "", enabled: r.enabled, source: src.value, contains: has.value, action: actn.value, target: actn.value === "mesh" ? conv.value : url.value, format: fmt.value }); close(); }) },
-    h("div", { class: "grid" }, h("label", { class: "f wide" }, "Quelle", src), h("label", { class: "f wide" }, "Nur wenn die Nachricht diesen Text enthält", has), h("label", { class: "f wide" }, "Weiterleiten an", actn)), h("div", { style: "margin-top:12px" }, a, b),
-    h("div", { class: "acts" }, h("button", { class: "btn go" }, "Speichern"), r.id && confirmBtn("Löschen", "Wirklich löschen?", async () => { await api("rules/remove", { id: r.id }); close(); }), cancel("Abbrechen"))));
+const scriptPanel = () => h("section", { style: "margin-top:34px" }, h("h2", {}, "Aus anderen Programmen senden"), h("p", { class: "soft", style: "margin:4px 0 12px" }, "Skripte auf diesem PC können Nachrichten ins Netz geben, zum Beispiel mit PowerShell:"),
+  h("div", { class: "box" }, `Invoke-RestMethod ${location.origin}/api/send -Method Post -ContentType "application/json; charset=utf-8" -Body '{"to":"Public","text":"Hallo"}'`));
+
+// ---- Packets ----
+function pagePkt(root) { root.replaceChildren(h("div", { class: "bar" }, h("h1", { style: "margin-right:12px" }, "Paketmonitor"), h("span", { class: "soft", id: "pktsum" })), h("div", { class: "scroll", id: "pkt", style: "padding:0 20px 20px" })); drawPackets(); }
+async function drawPackets() {
+  let p; try { p = await api("packets"); } catch { return; }
+  const box = $("#pkt"); if (!box) return;
+  const D = { rx: "Empfangen", tx: "Gesendet", fail: "Fehler" };
+  $("#pktsum").textContent = `${p.received} empfangen, ${p.sent} gesendet, ${de(p.tx_air_ms / 1000)} s Sendezeit, noch ${de(p.tx_budget_ms / 1000, 0)} s verfügbar`;
+  if (!changed("pkt", box, p.packets)) return;
+  box.replaceChildren(p.packets.length ? h("table", { class: "num" }, h("thead", {}, h("tr", {}, ["Zeit", "Richtung", "Verbindung", "Typ", "Art", "Repeater", "Byte", "SNR (dB)", "RSSI (dBm)"].map(x => h("th", { scope: "col" }, x)))),
+    h("tbody", {}, p.packets.map(k => h("tr", { class: k.dir === "tx" ? "own" : "" }, [time(k.time) + ":" + two(new Date(k.time * 1000).getSeconds()), D[k.dir], k.link ? linkName(k.link) : "–", k.type, k.route, k.hops, k.len, k.snr === undefined ? "–" : de(k.snr, 2), k.rssi === undefined ? "–" : de(k.rssi, 0)].map(x => h("td", {}, String(x))))))) : h("p", { class: "soft" }, "Seit dem Start wurden noch keine Pakete übertragen."));
 }
 
-async function drawSettings(root) {
-  const s = S.meta.settings, L = s.lora, N = s.lan;
+// ---- Settings ----
+function lookPanel() {
+  const [acc, theme] = look(), preset = PRESETS.some(p => p[1].toUpperCase() === acc.toUpperCase());
+  let cur = acc.toUpperCase(), mode = theme;
+  const hex = h("input", { value: cur, maxlength: "7", spellcheck: false, style: "width:120px;height:36px", "aria-label": "Eigener Farbcode als Hexcode" }), pick = h("input", { type: "color", value: cur.toLowerCase(), "aria-label": "Farbe auswählen" }), own = h("input", { type: "radio", name: "acc", checked: !preset });
+  const save = act(async () => { await api("settings", { accent: cur, theme: mode }); });
+  let timer;
+  const set = (c, later) => { cur = c.toUpperCase(); paint(cur, mode); hex.value = cur; pick.value = cur.toLowerCase(); clearTimeout(timer); timer = setTimeout(save, later ? 500 : 0); };
+  const typed = () => { own.checked = true; let v = hex.value.trim(); if (v[0] !== "#") v = "#" + v; if (/^#[0-9a-f]{3}$/i.test(v)) v = "#" + [...v.slice(1)].map(x => x + x).join(""); if (/^#[0-9a-f]{6}$/i.test(v)) set(v); else { hex.value = cur; toast("Bitte einen Farbcode wie #0B5D3B eingeben"); } };
+  hex.onchange = typed;
+  hex.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); typed(); } };
+  pick.oninput = () => { own.checked = true; set(pick.value, true); };
+  own.onchange = () => hex.focus();
+  return h("section", { class: "panel", style: "margin-top:20px", id: "look" }, h("h2", {}, "Darstellung"), h("p", {}, "Änderungen gelten sofort."),
+    h("div", { class: "soft", style: "font-size:14px" }, "Akzentfarbe"), h("div", { class: "sw", role: "radiogroup", "aria-label": "Akzentfarbe" }, PRESETS.map(([n, c]) => h("label", {}, h("input", { type: "radio", name: "acc", checked: c.toUpperCase() === cur, onchange: () => set(c) }), h("i", { style: "background:" + c }), n)), h("label", {}, own, "Eigene", pick, hex)),
+    h("div", { class: "soft", style: "font-size:14px" }, "Oberfläche"), h("div", { class: "sw", style: "margin-bottom:0", role: "radiogroup", "aria-label": "Oberfläche" }, [["auto", "Wie Windows"], ["light", "Hell"], ["dark", "Dunkel"]].map(([v, t]) => h("label", {}, h("input", { type: "radio", name: "mode", checked: mode === v, onchange: () => { mode = v; paint(cur, mode); save(); } }), t))));
+}
+async function pageSet(root) {
+  const c = S.meta.settings, L = c.lora, N = c.lan;
   const num = (v, min, max, step = 1) => h("input", { type: "number", value: String(v), min: String(min), max: String(max), step: String(step), required: true });
-  const F = { name: h("input", { value: s.name, required: true }), adv: num(s.advert_hours, 0, 168), lora: h("input", { type: "checkbox", checked: L.enabled }), port: h("select", {}),
-    freq: num(L.freq_mhz, 150, 960, 0.001), bw: num(L.bw_khz, 7.8, 500, "any"), sf: num(L.sf, 5, 12), cr: num(L.cr, 5, 8), tx: num(L.tx_dbm, 0, 22), duty: num(L.duty_percent, 0.1, 100, 0.1),
-    lan: h("input", { type: "checkbox", checked: N.enabled }), lport: num(N.port, 1024, 65535), peers: h("input", { value: N.peers.join(", "), placeholder: "z. B. 10.8.0.2, buero.example:47360" }),
-    rep: h("input", { type: "checkbox", checked: s.repeat }), hops: num(s.max_hops, 1, 63) };
+  const I = { name: h("input", { value: c.name, required: true }), adv: num(c.advert_hours ?? 0, 0, 168), lora: h("input", { type: "checkbox", checked: L.enabled }), port: h("select", {}), freq: num(L.freq_mhz, 150, 960, .001), bw: num(L.bw_khz, 7.8, 500, "any"), sf: num(L.sf, 5, 12), cr: num(L.cr, 5, 8), tx: num(L.tx_dbm, 0, 22), duty: num(L.duty_percent, .1, 100, .1),
+    lan: h("input", { type: "checkbox", checked: N.enabled }), lport: num(N.port, 1024, 65535), peers: h("input", { value: N.peers.join(", "), placeholder: "z. B. 10.8.0.2, buero.example:47360" }), rep: h("input", { type: "checkbox", checked: !!c.repeat }), hops: num(c.max_hops ?? 8, 1, 63) };
   const ports = async () => {
-    const cur = F.port.value || L.port, list = await api("ports");
+    const cur = I.port.value || L.port, list = await api("ports");
     if (cur && !list.some(p => p.port === cur)) list.push({ port: cur, label: cur + " (nicht angeschlossen)" });
-    const pick = cur || list.find(p => p.seeed)?.port;
-    F.port.replaceChildren(h("option", { value: "" }, list.length ? "Bitte auswählen" : "Kein Gerät gefunden"), ...list.map(p => h("option", { value: p.port, selected: p.port === pick }, p.label + (p.seeed ? " – Seeed" : ""))));
+    const sel = cur || list.find(p => p.seeed)?.port;
+    I.port.replaceChildren(opt("", list.length ? "Bitte auswählen" : "Kein Gerät gefunden", sel), ...list.map(p => opt(p.port, p.label + (p.seeed ? " (Seeed)" : ""), sel)));
   };
-  const check = (i, t, sub) => h("label", { class: "check" }, i, h("span", {}, t, sub && h("div", { class: "soft" }, sub)));
   const save = act(async () => {
-    await api("settings", { name: F.name.value, advert_hours: +F.adv.value, repeat: F.rep.checked, max_hops: +F.hops.value,
-      lora: { enabled: F.lora.checked, port: F.port.value, freq_mhz: +F.freq.value, bw_khz: +F.bw.value, sf: +F.sf.value, cr: +F.cr.value, tx_dbm: +F.tx.value, duty_percent: +F.duty.value },
-      lan: { enabled: F.lan.checked, port: +F.lport.value, peers: F.peers.value.split(",").map(x => x.trim()).filter(Boolean) } });
-    toast("Gespeichert");
+    await api("settings", { name: I.name.value, advert_hours: +I.adv.value, repeat: I.rep.checked, max_hops: +I.hops.value,
+      lora: { enabled: I.lora.checked, port: I.port.value, freq_mhz: +I.freq.value, bw_khz: +I.bw.value, sf: +I.sf.value, cr: +I.cr.value, tx_dbm: +I.tx.value, duty_percent: +I.duty.value },
+      lan: { enabled: I.lan.checked, port: +I.lport.value, peers: I.peers.value.split(",").map(x => x.trim()).filter(Boolean) } });
+    toast("Einstellungen gespeichert");
   });
-  const f = (t, i, wide) => h("label", { class: "f" + (wide ? " wide" : "") }, t, i);
-  root.replaceChildren(head("Verbindungen und Einstellungen"), h("div", { class: "scroll" }, h("form", { class: "page", onsubmit: save },
-    h("div", { class: "card" }, h("h3", {}, "Dieser Knoten"), h("p", {}, "Unter diesem Namen sehen dich andere im Netz."), h("div", { class: "grid" }, f("Name", F.name), f("Automatisch ankündigen alle … Stunden (0 = nie)", F.adv)),
-      h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: advert }, "Jetzt ankündigen"))),
-    h("div", { class: "card" }, h("h3", {}, "LoRa-Funk"), h("p", {}, "Über ein Gerät mit MeshCore-KISS-Modem-Firmware am USB-Anschluss, zum Beispiel den Wio Tracker L1."), h("div", { id: "st-kiss" }),
-      check(F.lora, "Funkmodem verwenden"), h("div", { class: "grid" }, f("Anschluss", F.port, true), f("Frequenz (MHz)", F.freq), f("Bandbreite (kHz)", F.bw), f("Spreizfaktor (SF)", F.sf), f("Coderate (5 bis 8)", F.cr), f("Sendeleistung (dBm)", F.tx), f("Höchste Sendezeit (%)", F.duty)),
-      h("div", { class: "note" }, "Alle Geräte im Netz brauchen dieselbe Frequenz, Bandbreite und denselben Spreizfaktor. Voreingestellt sind 869,618 MHz, 62,5 kHz, SF8 und 10 % Sendezeit für das europäische 869-MHz-Band."),
-      h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: act(ports) }, "Anschlüsse neu suchen"))),
-    h("div", { class: "card" }, h("h3", {}, "Netzwerk"), h("p", {}, "Verbindet mehrere MeshCore Nodes ohne Funk."), h("div", { id: "st-lan" }), check(F.lan, "Im lokalen Netzwerk verbinden", "Nodes im selben Netzwerk finden sich von selbst."),
-      h("div", { class: "grid" }, f("UDP-Port", F.lport), f("Feste Gegenstellen, zum Beispiel über VPN", F.peers, true))),
-    h("div", { class: "card" }, h("h3", {}, "Pakete anderer weitergeben"), check(F.rep, "Als Repeater arbeiten", "Gibt fremde Pakete auf allen Verbindungen weiter und schlägt so die Brücke zwischen LoRa und Netzwerk. Belegt zusätzliche Sendezeit."), h("div", { class: "grid" }, f("Höchstens so viele Stationen", F.hops))),
-    h("div", { class: "acts" }, h("button", { class: "btn go" }, "Speichern")))));
-  drawLinkStatus();
+  root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "page" }, h("h1", {}, "Einstellungen"), lookPanel(), h("form", { onsubmit: save },
+    h("section", { class: "panel" }, h("h2", {}, "Dieser Knoten"), h("p", {}, "Unter diesem Namen sehen dich andere im Netz."), h("div", { class: "grid" }, F("Name", I.name), F("Automatisch ankündigen alle … Stunden (0 = nie)", I.adv)), h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: advert }, "Jetzt ankündigen"))),
+    h("section", { class: "panel" }, h("h2", {}, "LoRa-Funk"), h("p", {}, "Über ein Gerät mit MeshCore-KISS-Modem-Firmware am USB-Anschluss, zum Beispiel den Wio Tracker L1."), h("div", { id: "st-kiss" }), check(I.lora, "Funkmodem verwenden"),
+      h("div", { class: "grid" }, F("Anschluss", I.port, true), F("Frequenz (MHz)", I.freq), F("Bandbreite (kHz)", I.bw), F("Spreizfaktor (SF)", I.sf), F("Coderate (5 bis 8)", I.cr), F("Sendeleistung (dBm)", I.tx), F("Höchste Sendezeit (%)", I.duty)),
+      h("p", { class: "note" }, "Alle Geräte im Netz brauchen dieselbe Frequenz, Bandbreite und denselben Spreizfaktor."), h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: act(ports) }, "Anschlüsse neu suchen"))),
+    h("section", { class: "panel" }, h("h2", {}, "Netzwerk"), h("p", {}, "Verbindet mehrere MeshCore Nodes ohne Funk."), h("div", { id: "st-lan" }), check(I.lan, "Im lokalen Netzwerk verbinden", "Nodes im selben Netzwerk finden sich von selbst."), h("div", { class: "grid" }, F("UDP-Port", I.lport), F("Feste Gegenstellen, zum Beispiel über VPN", I.peers, true))),
+    h("section", { class: "panel" }, h("h2", {}, "Repeater"), check(I.rep, "Pakete anderer weitergeben", "Verbindet so auch LoRa und Netzwerk. Belegt zusätzliche Sendezeit."), h("div", { class: "grid" }, F("Höchstens so viele Stationen", I.hops))),
+    h("div", { class: "acts", style: "position:sticky;bottom:0;background:var(--bg);padding:14px 0;margin-bottom:-40px" }, h("button", { class: "btn go" }, "Einstellungen speichern"))))));
+  drawLinks();
   await ports().catch(e => toast(e.message));
 }
-function drawLinkStatus() {
+function drawLinks() {
   for (const t of ["kiss", "lan"]) {
     const box = $("#st-" + t), l = S.links.find(x => x.type === t); if (!box) continue;
-    box.replaceChildren(...(l ? [h("div", { class: "link" }, h("span", { class: "dot" + (l.up ? " up" : l.connecting ? " wait" : "") }),
-      l.error || [l.connecting ? "Verbinde mit " + l.detail : l.detail, l.received + " empfangen", l.sent + " gesendet", l.battery_mv && "Akku " + de(l.battery_mv / 1000, 2) + " V", l.noise && "Grundrauschen " + l.noise + " dBm"].filter(Boolean).join(" · "))] : []));
+    box.replaceChildren(...(l ? [h("div", { class: "state", style: "margin-bottom:8px" }, h("i", { class: "dot" + (l.up ? " up" : l.connecting ? " wait" : "") }), h("span", {}, l.error || [l.connecting ? "Verbinde mit " + l.detail : l.detail, l.received + " empfangen", l.sent + " gesendet", l.battery_mv && "Akku " + de(l.battery_mv / 1000, 2) + " V", l.noise && "Grundrauschen " + l.noise + " dBm"].filter(Boolean).join(", ")))] : []));
   }
 }
-async function drawMonitor() {
-  let p; try { p = await api("packets"); } catch { return; }
-  const box = $("#mon"); if (!box) return;
-  const D = { rx: "Empfangen", tx: "Gesendet", fail: "Fehler" };
-  box.replaceChildren(h("p", { class: "soft", style: "margin-top:0" }, `${p.received} empfangen, ${p.sent} gesendet, ${de(p.tx_air_ms / 1000)} s Sendezeit, noch ${de(p.tx_budget_ms / 1000, 0)} s verfügbar`),
-    h("table", { class: "mono" }, h("tr", {}, ["Zeit", "Richtung", "Verbindung", "Typ", "Weg", "Stationen", "Byte", "SNR", "RSSI"].map(x => h("th", {}, x))),
-      p.packets.map(k => h("tr", {}, [new Date(k.time * 1000).toLocaleTimeString("de"), D[k.dir], k.link || "–", k.type, k.route, k.hops, k.len, k.snr ?? "–", k.rssi ?? "–"].map(x => h("td", {}, String(x)))))));
+
+// ---- Help ----
+function pageHelp(root) {
+  const t = $("#helptext").content.cloneNode(true), nav = h("nav", { "aria-label": "Inhalt der Hilfe" });
+  t.querySelectorAll("section").forEach(x => nav.append(h("button", { onclick: () => x.scrollIntoView({ block: "start" }) }, x.querySelector("h2").textContent)));
+  root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "help" }, nav, h("div", {}, t))));
 }
-document.querySelectorAll("nav .row").forEach(b => b.onclick = () => go(b.dataset.page));
-$("#dlg").addEventListener("click", e => { if (e.target === e.currentTarget) close(); });
+
+$("#dlg").addEventListener("mousedown", e => { if (e.target === e.currentTarget && (e.offsetX < 0 || e.offsetY < 0 || e.offsetX > e.target.offsetWidth || e.offsetY > e.target.offsetHeight)) close(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
-setInterval(() => { if (!document.hidden || Date.now() % 5000 < 1000) poll(); }, 1000);
+setInterval(poll, 1000);
+drawTop();
 poll();
 </script>
 </body>

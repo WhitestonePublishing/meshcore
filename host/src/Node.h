@@ -37,7 +37,8 @@ public:
   void testMail();
 
 private:
-  struct Message { uint64_t id, rev; std::string conv, sender, text, status, link; bool out; uint32_t time, sender_time; int hops; bool has_signal; float snr, rssi; };
+  struct Message { uint64_t id, rev; std::string conv, sender, text, status, link; bool out; uint32_t time, sender_time; int hops; bool has_signal; float snr, rssi; std::vector<std::string> path; json fwd; };
+  struct HeardAt { Heard how; uint32_t time; };
   struct Pending { uint64_t id; std::vector<uint8_t> key; std::string text; uint32_t timestamp; int attempt; std::vector<uint32_t> acks; unsigned long deadline; };
 
   static json toJson(const Message& m);
@@ -53,6 +54,8 @@ private:
   uint64_t sendText(const std::string& conv, const std::string& text);
   bool transmit(Pending& p);
   void runRules(const Message& m);
+  // Forwarding state shown per message. kind: mail|web|mesh, state: wait|ok|error, "" removes the entry
+  void setForward(uint64_t id, const std::string& kind, const std::string& target, const std::string& state);
   void ruleResult(const std::string& id, const std::string& error);
   bool mailReady();
   bool mailActive(const std::string& conv);
@@ -76,6 +79,7 @@ private:
   std::deque<Message> _msgs;
   std::list<Pending> _pending;
   std::deque<PacketLog> _packets;
+  std::map<std::string, HeardAt> _heard;         // by public key
   struct RuleState { uint32_t last = 0, ok = 0, minute = 0, count = 0; std::string error; };
   std::map<std::string, RuleState> _rule_state;  // not persisted
   std::ofstream _history;

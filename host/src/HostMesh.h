@@ -16,7 +16,11 @@ struct IncomingText {
   bool has_signal = false;
   float snr = 0, rssi = 0;
   std::string link;
+  std::vector<std::string> path;    // repeaters (key prefixes in hex) from the sender to us
 };
+
+/** How a contact was last heard. Only the last hop to this node has a measured signal. */
+struct Heard { std::vector<std::string> path; std::string link; bool has_signal; float snr, rssi; };
 
 struct PacketLog { uint32_t time; std::string dir, link, type, route; int len, hops; bool has_signal; float snr, rssi; };
 
@@ -43,10 +47,12 @@ public:
   std::function<void(uint32_t ack)> on_ack;
   std::function<void(const PacketLog&)> on_packet;
   std::function<void()> on_contacts_changed;
+  std::function<void(const uint8_t* pub_key, const Heard&)> on_heard;
 
   bool repeat = false;          // forward packets of others (acts as a repeater / LAN<->LoRa bridge)
   int max_hops = 8;
   float duty_cycle = 0.10f;
+  bool importing = false;       // a contact link is being processed, nothing came over the air
 
   HostMesh(HostRadio& radio) : BaseChatMesh(radio, _clock_ms, HostParts::_rng, HostParts::_rtc, _pool, HostParts::_tables), _host_radio(radio) {}
 
@@ -66,7 +72,8 @@ protected:
   void logTx(mesh::Packet* p, int len) override { log("tx", p, len); }
   void logTxFail(mesh::Packet* p, int len) override { log("fail", p, len); }
 
-  void onDiscoveredContact(ContactInfo&, bool, uint8_t, const uint8_t*) override { on_contacts_changed(); }
+  void onDiscoveredContact(ContactInfo& c, bool, uint8_t path_len, const uint8_t* path) override { heard(c, path, path_len); on_contacts_changed(); }
+  bool onContactPathRecv(ContactInfo& from, uint8_t* in_path, uint8_t in_path_len, uint8_t* out_path, uint8_t out_path_len, uint8_t extra_type, uint8_t* extra, uint8_t extra_len) override;
   void onContactPathUpdated(const ContactInfo&) override { on_contacts_changed(); }
   ContactInfo* processAck(const uint8_t* data) override { uint32_t a; memcpy(&a, data, 4); on_ack(a); return NULL; }
   void onMessageRecv(const ContactInfo& c, mesh::Packet* p, uint32_t ts, const char* text) override { contactText(c, p, ts, text); }
@@ -83,9 +90,12 @@ protected:
   uint32_t calcDirectTimeoutMillisFor(uint32_t t, uint8_t path_len) const override { return 4000 + (6 * t + 250) * ((path_len & 63) + 1); }
 
 private:
+  static std::vector<std::string> pathHashes(const uint8_t* path, uint8_t path_len);
+  void heard(const ContactInfo& c, const uint8_t* path, uint8_t path_len);
   void log(const char* dir, mesh::Packet* p, int len);
   void fill(IncomingText& m, mesh::Packet* p, uint32_t ts);
   void contactText(const ContactInfo& c, mesh::Packet* p, uint32_t ts, const std::string& text);
 
   HostRadio& _host_radio;
+  bool _last_flood = false;
 };

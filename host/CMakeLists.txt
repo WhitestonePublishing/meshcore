@@ -15,10 +15,11 @@ set(CRYPTO ${CMAKE_CURRENT_SOURCE_DIR}/third_party/Crypto)
 file(GLOB ED25519 ${CORE}/lib/ed25519/*.c)
 file(GLOB CRYPTO_SRC ${CRYPTO}/*.cpp)
 
-set(UI_HEADER ${CMAKE_CURRENT_BINARY_DIR}/ui_html.h)
+set(UI_HEADER ${CMAKE_CURRENT_BINARY_DIR}/ui_files.h)
+file(GLOB UI_FILES ${CMAKE_CURRENT_SOURCE_DIR}/ui/*)
 add_custom_command(OUTPUT ${UI_HEADER}
-  COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/ui/index.html -DOUT=${UI_HEADER} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake
-  DEPENDS ui/index.html cmake/embed.cmake)
+  COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_CURRENT_SOURCE_DIR}/ui -DOUT=${UI_HEADER} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake
+  DEPENDS ${UI_FILES} cmake/embed.cmake)
 
 # The MeshCore core is compiled from the unmodified sources in ../src.
 add_library(meshcore STATIC
@@ -36,6 +37,9 @@ target_include_directories(meshcore-node PRIVATE src third_party ${CMAKE_CURRENT
 target_link_libraries(meshcore-node PRIVATE meshcore)
 
 if(WIN32)
+  enable_language(RC)
+  target_sources(meshcore-node PRIVATE src/app.rc)
+  target_include_directories(meshcore-node PRIVATE ui)
   target_compile_definitions(meshcore PUBLIC _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(meshcore PUBLIC bcrypt)
   # Static runtime: the result is a single .exe without extra DLLs.

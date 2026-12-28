@@ -7,7 +7,7 @@
 #include <csignal>
 #include <iostream>
 #include "Node.h"
-#include "ui_html.h"
+#include "ui_files.h"
 
 namespace fs = std::filesystem;
 static std::atomic<bool> g_stop{ false };
@@ -64,9 +64,10 @@ static void serve(httplib::Server& s, Node& node, int port) {
   });
   s.set_payload_max_length(64 * 1024);
   s.set_default_headers({ {"X-Content-Type-Options", "nosniff"}, {"X-Frame-Options", "DENY"}, {"Cache-Control", "no-store"},
-    {"Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:"} });
+    {"Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'"} });
 
-  s.Get("/", [](const Request&, Response& r) { r.set_content((const char*) UI_HTML, UI_HTML_LEN, "text/html; charset=utf-8"); });
+  for (auto& f : UI_FILES)
+    s.Get(f.path, [&f](const Request&, Response& r) { r.set_content((const char*) f.data, f.size, f.type); });
   auto wrap = [](std::function<json(const Request&)> f) {
     return [f](const Request& q, Response& r) {
       try {

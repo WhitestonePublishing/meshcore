@@ -60,6 +60,11 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
   _mesh->on_text = [this](const IncomingText& m) { onText(m); };
   _mesh->on_ack = [this](uint32_t a) { onAck(a); };
   _mesh->on_contacts_changed = [this] { _contacts_dirty = true; _meta_rev = ++_rev; };
+  _mesh->on_heard = [this](const uint8_t* key, const Heard& h) {
+    _heard[toHex(key, 32)] = { h, _mesh->clock().getCurrentTime() };
+    _contacts_dirty = true;
+    _meta_rev = ++_rev;
+  };
   _mesh->on_packet = [this](const PacketLog& p) { _packets.push_back(p); if (_packets.size() > 200) _packets.pop_front(); };
 
   json id = readJson(dir / "identity.json");
@@ -118,6 +123,11 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
     ci.gps_lat = c.value("lat", 0);
     ci.gps_lon = c.value("lon", 0);
     _mesh->addContact(ci);
+    if (c.contains("heard") && c["heard"].is_object()) {
+      auto& h = c["heard"];
+      HeardAt a{ { h.value("path", std::vector<std::string>()), str(h, "link"), h.contains("snr"), h.value("snr", 0.0f), h.value("rssi", 0.0f) }, h.value("time", 0u) };
+      _heard[toHex(key.data(), 32)] = a;
+    }
   }
 
   // History is an append-only log; later lines for the same id replace earlier ones.
@@ -139,6 +149,8 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
       m.hops = j.value("hops", -1);
       m.has_signal = j.contains("snr") && j["snr"].is_number();
       if (m.has_signal) { m.snr = j.value("snr", 0.0f); m.rssi = j.value("rssi", 0.0f); }
+      m.path = j.value("path", std::vector<std::string>());
+      if (j.contains("fwd") && j["fwd"].is_array()) m.fwd = j["fwd"];
       if (m.status == "sending") m.status = "failed";     // was in flight when the program ended
       m.rev = 1;
       if (m.id) all[m.id] = m;
@@ -153,6 +165,10 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
     fs::rename(tmp, hist);
   }
   for (auto& id : _mail["queue"]) if (id.is_number_unsigned()) _mail_queue.push_back(id);
+  for (auto& m : _msgs) for (auto& f : m.fwd) {      // only mails survive a restart in the queue
+    bool queued = f["kind"] == "mail" && std::find(_mail_queue.begin(), _mail_queue.end(), m.id) != _mail_queue.end();
+    if (f["state"] == "wait" && !queued) f["state"] = "error";
+  }
   _history.open(hist, std::ios::binary | std::ios::app);
 
   _rev = _meta_rev = 2;
@@ -167,6 +183,12 @@ Node::~Node() {
 
 void Node::save() { writeJson(_dir / "config.json", _cfg); }
 
+static json heardJson(const Heard& h, uint32_t time) {
+  json j = { {"path", h.path}, {"link", h.link}, {"time", time} };
+  if (h.has_signal) { j["snr"] = h.snr; j["rssi"] = h.rssi; }
+  return j;
+}
+
 void Node::saveContacts() {
   auto a = json::array();
   _mesh->forEachContact([&](const ContactInfo& c) {
@@ -174,6 +196,8 @@ void Node::saveContacts() {
     a.push_back({ {"key", toHex(c.id.pub_key, 32)}, {"name", c.name}, {"type", c.type}, {"flags", c.flags}, {"path_len", c.out_path_len},
                   {"path", known ? toHex(c.out_path, (c.out_path_len & 63) * ((c.out_path_len >> 6) + 1)) : ""},
                   {"advert_time", c.last_advert_timestamp}, {"last_heard", c.lastmod}, {"lat", c.gps_lat}, {"lon", c.gps_lon} });
+    auto h = _heard.find(toHex(c.id.pub_key, 32));
+    if (h != _heard.end()) a.back()["heard"] = heardJson(h->second.how, h->second.time);
   });
   writeJson(_dir / "contacts.json", a);
   _contacts_dirty = false;
@@ -252,7 +276,20 @@ json Node::toJson(const Message& m) {
   json j = { {"id", m.id}, {"conv", m.conv}, {"out", m.out}, {"sender", m.sender}, {"text", m.text}, {"status", m.status},
              {"time", m.time}, {"sender_time", m.sender_time}, {"hops", m.hops}, {"link", m.link} };
   if (m.has_signal) { j["snr"] = m.snr; j["rssi"] = m.rssi; }
+  if (!m.path.empty()) j["path"] = m.path;
+  if (m.fwd.is_array() && !m.fwd.empty()) j["fwd"] = m.fwd;
   return j;
+}
+
+void Node::setForward(uint64_t id, const std::string& kind, const std::string& target, const std::string& state) {
+  auto m = find(id);
+  if (!m) return;
+  auto list = json::array();
+  for (auto& f : m->fwd) if (f["kind"] != kind || f["target"] != target) list.push_back(f);
+  if (!state.empty()) list.push_back({ {"kind", kind}, {"target", target}, {"state", state}, {"time", (uint32_t) time(nullptr)} });
+  m->fwd = list;
+  m->rev = ++_rev;
+  append(*m);
 }
 
 void Node::append(const Message& m) { _history << dump(toJson(m)) << "\n"; _history.flush(); }
@@ -303,7 +340,7 @@ void Node::onText(const IncomingText& in) {
   Message m{};
   m.conv = in.channel ? channelConv(in.key) : "c:" + toHex(in.key, 32);
   m.sender = in.sender; m.text = in.text; m.sender_time = in.timestamp;
-  m.hops = in.hops; m.link = in.link; m.has_signal = in.has_signal; m.snr = in.snr; m.rssi = in.rssi;
+  m.hops = in.hops; m.path = in.path; m.link = in.link; m.has_signal = in.has_signal; m.snr = in.snr; m.rssi = in.rssi;
   m.status = "received";
   int n = 0;      // a retry of a message whose ACK got lost arrives as a new packet
   for (auto it = _msgs.rbegin(); it != _msgs.rend() && n < 300; ++it, ++n)
@@ -380,7 +417,12 @@ void Node::runRules(const Message& m) {
         : dump({ {"event", "message"}, {"type", channel ? "channel" : "contact"}, {"conversation", m.conv}, {"conversation_name", conv_name},
                  {"sender", m.sender}, {"text", m.text}, {"time", m.time}, {"hops", m.hops}, {"link", m.link} });
       _webhook.post(str(r, "target"), plain ? "text/plain; charset=utf-8" : "application/json", body,
-                    [this, id](const std::string& e) { ruleResult(id, e); });
+                    [this, id, msg = m.id, url = str(r, "target")](const std::string& e) {
+                      std::lock_guard<std::recursive_mutex> l(_m);
+                      ruleResult(id, e);
+                      setForward(msg, "web", url, e.empty() ? "ok" : "error");
+                    });
+      setForward(m.id, "web", str(r, "target"), "wait");
       continue;
     }
     std::string target = str(r, "target");
@@ -388,12 +430,13 @@ void Node::runRules(const Message& m) {
     auto& st = _rule_state[id];       // protects the shared radio channel
     uint32_t minute = m.time / 60;
     if (st.minute != minute) { st.minute = minute; st.count = 0; }
-    if (st.count >= 6) { ruleResult(id, "Limit von 6 Nachrichten pro Minute erreicht"); continue; }
+    if (st.count >= 6) { ruleResult(id, "Limit von 6 Nachrichten pro Minute erreicht"); setForward(m.id, "mesh", target, "error"); continue; }
     st.count++;
     size_t max = MAX_TEXT_LEN - (target.rfind("ch:", 0) == 0 ? _cfg["name"].get<std::string>().size() + 2 : 0);
     std::string error;
     try { sendText(target, utf8Cut(FORWARD_MARK + label + ": " + m.text, max)); } catch (const UserError& e) { error = e.what(); }
     ruleResult(id, error);
+    setForward(m.id, "mesh", target, error.empty() ? "ok" : "error");
   }
 }
 
@@ -410,7 +453,8 @@ void Node::ruleResult(const std::string& id, const std::string& error) {
 
 json Node::updates(uint64_t since) {
   std::lock_guard<std::recursive_mutex> l(_m);
-  json r = { {"rev", _rev}, {"links", _radio.status()}, {"now", _mesh->clock().getCurrentTime()} };
+  double window = 3600000.0, used = window * _mesh->duty_cycle - _mesh->getRemainingTxBudget();
+  json r = { {"rev", _rev}, {"links", _radio.status()}, {"now", _mesh->clock().getCurrentTime()}, {"air_percent", std::max(0.0, used / window * 100.0)} };
   auto msgs = json::array();
   for (auto& m : _msgs) if (m.rev > since) msgs.push_back(toJson(m));
   r["messages"] = msgs;
@@ -419,6 +463,8 @@ json Node::updates(uint64_t since) {
     _mesh->forEachContact([&](const ContactInfo& c) {
       cs.push_back({ {"conv", "c:" + toHex(c.id.pub_key, 32)}, {"name", c.name}, {"type", c.type}, {"last_heard", c.lastmod},
                      {"hops", c.out_path_len == OUT_PATH_UNKNOWN ? json() : json(c.out_path_len & 63)} });
+      auto h = _heard.find(toHex(c.id.pub_key, 32));
+      if (h != _heard.end()) cs.back()["heard"] = heardJson(h->second.how, h->second.time);
     });
     for (auto& c : _cfg["channels"]) {
       std::vector<uint8_t> s;
@@ -485,7 +531,9 @@ void Node::importCard(const json& q) {
   int before = count();
   uint64_t rev = _meta_rev;
   if (!_mesh->importContact(raw.data(), (uint8_t) raw.size())) throw UserError("Das ist kein gültiger Kontakt-Link (meshcore://…)");
+  _mesh->importing = true;
   _mesh->loop();        // the core processes it like a received advert, including the signature check
+  _mesh->importing = false;
   if (count() == before && _meta_rev == rev) throw UserError("Der Kontakt ist schon bekannt oder der Link ist ungültig");
 }
 
@@ -535,6 +583,16 @@ void Node::saveSettings(const json& q) {
   c["repeat"] = flag(q, "repeat", c.value("repeat", false));
   c["max_hops"] = (int) num(q, "max_hops", c.value("max_hops", 8), 1, 63, "Die Zahl der Stationen");
   c["advert_hours"] = (int) num(q, "advert_hours", c.value("advert_hours", 0), 0, 168, "Das Intervall");
+  if (q.contains("accent")) {
+    std::string a = str(q, "accent");
+    if (a.size() != 7 || a[0] != '#' || a.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) throw UserError("Bitte einen Farbcode wie #0B5D3B angeben");
+    c["accent"] = a;
+  }
+  if (q.contains("theme")) {
+    std::string t = str(q, "theme");
+    if (t != "auto" && t != "light" && t != "dark") throw UserError("Unbekannte Darstellung");
+    c["theme"] = t;
+  }
   bool links = c["lan"] != _cfg["lan"] || c["lora"] != _cfg["lora"];
   _cfg = c;
   save();
@@ -596,6 +654,7 @@ void Node::removeContact(const json& q) {
   if (!c) throw UserError("Unbekannter Kontakt");
   ContactInfo copy = *c;
   _mesh->removeContact(copy);
+  _heard.erase(toHex(copy.id.pub_key, 32));
   saveContacts();
   _meta_rev = ++_rev;
 }
@@ -645,20 +704,24 @@ void Node::removeRule(const json& q) {
 
 void Node::markRead(const json& q) {
   std::lock_guard<std::recursive_mutex> l(_m);
-  std::string conv = str(q, "conv");
-  uint64_t id = q.value("id", (uint64_t) 0);
-  if (!contact(conv) && channelIndex(conv) < 0) return;
+  json items = q.value("items", json::object());
   auto& r = _cfg["read"];
   if (!r.is_object()) r = json::object();
-  if (r.value(conv, (uint64_t) 0) >= id) return;
-  r[conv] = id;
-  save();
+  bool changed = false;
+  for (auto& e : items.items()) {
+    if (!e.value().is_number_unsigned() || (!contact(e.key()) && channelIndex(e.key()) < 0)) continue;
+    if (r.value(e.key(), (uint64_t) 0) >= e.value().get<uint64_t>()) continue;
+    r[e.key()] = e.value();
+    changed = true;
+  }
+  if (changed) save();
 }
 
 // ---- Mail ----
 
 bool Node::mailActive(const std::string& conv) {
   auto& c = _mail["channels"];
+  if (conv.rfind("c:", 0) == 0) return std::find(c.begin(), c.end(), json("contacts")) != c.end();
   return std::find(c.begin(), c.end(), json(conv)) != c.end();
 }
 
@@ -695,19 +758,21 @@ static std::string localTime(uint32_t t) {
 }
 
 Mail Node::composeMail(const Message& m) {
-  std::string channel = convName(m.conv), sender = m.sender.empty() ? "Unbekannt" : m.sender;
+  bool direct = m.conv.rfind("c:", 0) == 0;
+  std::string channel = direct ? "Direktnachricht" : convName(m.conv), sender = m.sender.empty() ? "Unbekannt" : m.sender;
   Mail out;
   out.time = m.time;
   out.id = "meshcore." + std::to_string(m.id) + "." + std::to_string(m.time) + "." + _pubkey.substr(0, 12);
   out.subject = "[MeshCore] " + channel + ": " + sender;
   std::string& b = out.body;
   b = m.text + "\r\n\r\n----------------------------------------\r\n";
-  b += "Kanal:        " + channel + "\r\n";
+  b += direct ? "Art:          Direktnachricht\r\n" : "Kanal:        " + channel + "\r\n";
   b += "Absender:     " + sender + "\r\n";
   std::string key;
   int hits = 0;
   _mesh->forEachContact([&](const ContactInfo& c) { if (m.sender == c.name) { hits++; key = toHex(c.id.pub_key, 32); } });
-  if (hits == 1) b += "Kontakt:      gleichnamiger Kontakt mit Schlüssel " + key + "\r\n";
+  if (direct) b += "Schlüssel:    " + m.conv.substr(2) + "\r\n";
+  else if (hits == 1) b += "Kontakt:      gleichnamiger Kontakt mit Schlüssel " + key + "\r\n";
   b += "Gesendet:     " + localTime(m.sender_time) + " (Uhr des Absenders)\r\n";
   b += "Empfangen:    " + localTime(m.time) + "\r\n";
   b += "Verbindung:   " + m.link + (m.hops > 0 ? ", über " + std::to_string(m.hops) + (m.hops == 1 ? " Station" : " Stationen") : m.hops == 0 ? ", direkt" : "") + "\r\n";
@@ -716,15 +781,17 @@ Mail Node::composeMail(const Message& m) {
     snprintf(s, sizeof(s), "SNR %.1f dB, RSSI %.0f dBm", m.snr, m.rssi);
     b += std::string("Signal:       ") + s + "\r\n";
   }
-  b += "\r\nDer Absendername in Kanälen ist frei wählbar und nicht geprüft.\r\nWeitergeleitet von MeshCore Node \"" + _cfg["name"].get<std::string>() + "\".\r\n";
+  if (!direct) b += "\r\nDer Absendername in Kanälen ist frei wählbar und nicht geprüft.";
+  b += "\r\nWeitergeleitet von MeshCore Node \"" + _cfg["name"].get<std::string>() + "\".\r\n";
   return out;
 }
 
 void Node::queueMail(const Message& m) {
-  if (m.conv.rfind("ch:", 0) != 0 || !mailActive(m.conv) || !mailReady()) return;
-  if (_mail_queue.size() >= 1000) { _mail_error = "Warteschlange voll, älteste Mail verworfen"; _mail_queue.pop_front(); }
+  if (!mailActive(m.conv) || !mailReady()) return;
+  if (_mail_queue.size() >= 1000) { _mail_error = "Warteschlange voll, älteste Mail verworfen"; setForward(_mail_queue.front(), "mail", "", "error"); _mail_queue.pop_front(); }
   _mail_queue.push_back(m.id);
   saveMailState();
+  setForward(m.id, "mail", "", "wait");
   _meta_rev = ++_rev;
 }
 
@@ -735,6 +802,7 @@ void Node::pumpMail() {
   if (!m || !mailActive(m->conv)) {       // channel was switched off or history was trimmed
     _mail_queue.pop_front();
     saveMailState();
+    setForward(id, "mail", "", "");
     _meta_rev = ++_rev;
     return;
   }
@@ -751,6 +819,7 @@ void Node::pumpMail() {
     }
     if (r == MailResult::Ok || r == MailResult::Rejected) {
       _mail_tries = 0;
+      setForward(id, "mail", "", r == MailResult::Ok ? "ok" : "error");
       if (!_mail_queue.empty() && _mail_queue.front() == id) _mail_queue.pop_front();
       try { saveMailState(); } catch (const std::exception& e) { _mail_error = e.what(); }
     }
@@ -784,7 +853,7 @@ void Node::saveMail(const json& q) {
 void Node::setMailChannel(const json& q) {
   std::lock_guard<std::recursive_mutex> l(_m);
   std::string conv = str(q, "conv");
-  if (channelIndex(conv) < 0) throw UserError("Unbekannter Kanal");
+  if (conv != "contacts" && channelIndex(conv) < 0) throw UserError("Unbekannter Kanal");
   auto list = json::array();
   for (auto& c : _mail["channels"]) if (c != conv) list.push_back(c);
   if (flag(q, "active", false)) list.push_back(conv);

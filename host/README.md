@@ -6,7 +6,9 @@ im Programm. Statt eines Funkchips nutzt er austauschbare Verbindungen:
 - **Netzwerk:** Nodes im selben LAN finden sich per UDP-Multicast. Feste Gegenstellen sind zum Beispiel über VPN möglich.
 - **LoRa:** Ein Gerät mit KISS-Modem-Firmware am USB-Anschluss, etwa der Seeed Wio Tracker L1 (Pro).
 
-Dazu kommen eine Oberfläche für Kanäle, Kontakte und Direktnachrichten, Weiterleitungen und ein Paketmonitor.
+Die Oberfläche besteht aus dem Funkbuch (alle Nachrichten in einer Tabelle), einer Netzkarte, Weiterleitungen, Kanälen und
+Kontakten, Paketmonitor, Einstellungen und einer Hilfe, die alle Funktionen erklärt. Akzentfarbe und helle oder dunkle
+Darstellung sind einstellbar.
 
 ## Starten
 
@@ -43,7 +45,8 @@ dieselben Funkeinstellungen. Für die Einhaltung der örtlichen Funkregeln ist d
 
 ## Weiterleitungen
 
-Eine Regel hat eine Quelle, optional einen Textfilter und ein Ziel:
+Die Tabelle „Wer bekommt was?“ verbindet Kanäle und Direktnachrichten mit Zielen. Intern ist jedes Häkchen eine Regel mit
+Quelle, Ziel und optionalem Textfilter:
 
 - **Kanal oder Kontakt:** Der Text wird mit `↪ Absender:` gekennzeichnet. Gekennzeichnete Nachrichten werden nicht erneut
   ins Netz weitergeleitet, so entstehen keine Schleifen. Das Limit liegt bei 6 Nachrichten pro Minute und Regel.
@@ -58,7 +61,7 @@ Unabhängig davon gibt „Als Repeater arbeiten“ fremde Pakete unverändert we
 
 ## Mail
 
-Unter „Weiterleitungen“ im Abschnitt „Mail“ lassen sich Kanäle aktiv schalten. Jede dort eingehende Nachricht geht mit
+Unter „Weiterleitungen“ lassen sich Kanäle und Direktnachrichten für Mail ankreuzen. Jede dort eingehende Nachricht geht mit
 Text, Kanal, Absendername, Zeiten, Weg und Signalwerten an die Empfängeradresse. Eigene Nachrichten werden nicht verschickt.
 
 - Der Versand läuft per SMTP mit SSL/TLS und Anmeldung, üblicherweise über Port 465. STARTTLS (Port 587) wird nicht unterstützt.
@@ -108,7 +111,7 @@ Unter Linux läuft derselbe Test auch über zwei simulierte Funkmodems (`-DMESHC
 | `src/HostMesh.*` | Anbindung an `BaseChatMesh` |
 | `src/Node.*` | Einstellungen, Verlauf, Weiterleitungen, Schnittstelle |
 | `src/Mailer.*`, `src/TlsSocket.*` | Mailversand über SMTP mit TLS |
-| `ui/index.html` | Oberfläche, wird in die `.exe` eingebettet |
+| `ui/` | Oberfläche, Schrift, Logo und Symbol, werden in die `.exe` eingebettet |
 
 ## Updates aus dem Original übernehmen
 
@@ -120,6 +123,12 @@ git merge upstream/main
 
 Eigene Änderungen möglichst in `host/` halten, dann bleiben Konflikte selten.
 
+## Netzkarte
+
+Jeder Kontakt merkt sich, über welche Repeater er zuletzt gehört wurde. Pakete enthalten davon nur die ersten Bytes der
+Schlüssel, meist eines. Die Karte ordnet sie bekannten Repeatern und Räumen zu, wenn das eindeutig ist. In großen Netzen
+sind einzelne Fehlzuordnungen möglich.
+
 ## Noch nicht enthalten
 
-Anmeldung an Raum-Servern, Fernverwaltung von Repeatern, Telemetrie und Karte.
+Anmeldung an Raum-Servern, Fernverwaltung von Repeatern, Telemetrie und Landkarte.

@@ -111,6 +111,8 @@ try:
     h = until(lambda: next((x for x in hooks if "ALARM" in x[2]), None), "webhook called")
     j = json.loads(h[2])
     check(j["sender"] == "Anna" and j["text"] == "ALARM Keller" and j["type"] == "contact", "webhook content")
+    f = until(lambda: (lambda x: x if len(x) == 2 and all(e["state"] == "ok" for e in x) else None)(b.msg("ALARM Keller").get("fwd", [])), "message shows where it was forwarded")
+    check({e["kind"] for e in f} == {"web", "mesh"}, "forwarding kinds")
     time.sleep(4)
     check(sum("ALARM" in m["text"] for m in a.up()["messages"]) == 2, "no forwarding loop")
 
@@ -152,6 +154,16 @@ try:
         until(lambda: "Zertifikat" in a.up()["meta"]["mail"]["test"], "certificate for another name is refused")
         check(srv.logins == n, "no login without a valid certificate")
         a.post("/api/mail/channels", conv=key, active=False)
+        a.post("/api/mail/settings", **box, password="geheim-ß")
+        a.post("/api/mail/channels", conv="contacts", active=True)
+        until(lambda: any(l["up"] for l in b.up()["links"]) and any(l["up"] for l in a.up()["links"]), "links up")
+        n = len(srv.mails)
+        b.post("/api/send", to=ab, text="Direkt per Mail")
+        until(lambda: len(srv.mails) == n + 1, "direct message is mailed")
+        body = email.message_from_string(srv.mails[-1][2], policy=email.policy.default).get_content()
+        check("Direktnachricht" in body and "nicht geprüft" not in body, "mail says it is a direct message")
+        until(lambda: any(f["kind"] == "mail" and f["state"] == "ok" for f in a.msg("Direkt per Mail").get("fwd", [])), "message shows that it was mailed")
+        a.post("/api/mail/channels", conv="contacts", active=False)
         until(lambda: any(l["up"] for l in a.up()["links"]), "link up again")
 
     c = a.get("/api/card")["card"]
@@ -170,6 +182,29 @@ try:
     check(a.raw("POST", "/api/advert", "{}", {"Content-Type": "text/plain"})[0] == 403, "cross-site post refused")
     check(a.raw("GET", "/api/updates?since=0", headers={"Host": "evil.example"})[0] == 403, "foreign host name refused")
     check("private" not in json.dumps(a.up()).lower().replace("privat\"", ""), "private key not exposed")
+
+    a.post("/api/settings", accent="#1450C8", theme="dark")
+    a.post("/api/settings", ok=False, accent="blue")
+    a.post("/api/settings", ok=False, accent="#12345g")
+    check(a.up()["meta"]["settings"]["accent"] == "#1450C8", "accent colour is stored and checked")
+    m = max(a.up()["messages"], key=lambda m: m["id"] if not m["out"] else 0)
+    a.post("/api/read", items={m["conv"]: m["id"], "ch:unknown": 1})
+    check(a.up()["meta"]["read"] == {m["conv"]: m["id"]}, "read marks")
+
+    b.post("/api/settings", repeat=True, lan={"enabled": True, "port": 47998})      # b now links two networks
+    c3 = Node(18103, os.path.join(tmp, "c"))
+    try:
+        c3.post("/api/settings", name="Clara", lan={"enabled": True, "port": 47998})
+        if not kiss: c3.post("/api/settings", lan={"enabled": False})
+        else:
+            until(lambda: all(l["up"] for l in b.up()["links"]), "bridge has both links")
+            time.sleep(1.5)       # an advert equal to the contact link above would count as a duplicate
+            a.post("/api/advert")
+            h = until(lambda: next((x.get("heard") for x in c3.up()["meta"]["contacts"] if x["name"] == "Anna"), None), "Clara hears Anna through the bridge")
+            check(h["path"] == [b.up()["meta"]["public_key"][:2 * len(bytes.fromhex(h["path"][0]))]] and h["link"] == "LAN", "route names the repeater")
+            h = next(x["heard"] for x in b.up()["meta"]["contacts"] if x["name"] == "Anna")
+            check(h["path"] == [] and h["snr"] == 6.25 and h["link"] == "LoRa", "direct neighbour with signal")
+    finally: c3.p.kill()
 
     b.p.terminate(); b.p.wait()
     a.post("/api/contacts/reset-path", conv=ja)
