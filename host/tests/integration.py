@@ -300,7 +300,7 @@ try:
     q.terminate(); q.wait()
     # no standby
     if os.name == "nt":
-        def requests(): return subprocess.run(["powercfg", "/requests"], capture_output=True).stdout.decode("cp850", "replace").lower().count("meshcore-hub.exe")
+        def requests(): return subprocess.run(["powercfg", "/requests"], capture_output=True).stdout.decode("cp850", "replace").lower().count(os.path.basename(CMD[0]).lower())
         check(requests() == 0, "standby is allowed by default")
         a.post("/api/settings", keep_awake=True)
         n = requests(); print("     power requests:", n)

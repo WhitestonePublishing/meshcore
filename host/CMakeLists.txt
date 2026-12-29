@@ -46,6 +46,7 @@ configure_file(cmake/version.h.in version.h)
 if(WIN32)
   enable_language(RC)
   target_sources(meshcore-hub PRIVATE src/app.rc)
+  set_target_properties(meshcore-hub PROPERTIES OUTPUT_NAME "meshcore-hub-${PROJECT_VERSION}")     # the file name carries the version
   target_include_directories(meshcore-hub PRIVATE ui)
   target_compile_definitions(meshcore PUBLIC _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(meshcore PUBLIC bcrypt)

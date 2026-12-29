@@ -12,7 +12,7 @@ Darstellung sind einstellbar.
 
 ## Starten
 
-`meshcore-hub.exe` starten. Die Oberfläche öffnet sich unter <http://127.0.0.1:8095/>. Das Konsolenfenster muss offen
+`meshcore-hub-X.Y.Z.exe` starten (X.Y.Z ist die Programmversion). Die Oberfläche öffnet sich unter <http://127.0.0.1:8095/>. Das Konsolenfenster muss offen
 bleiben; wird es geschlossen, endet das Programm.
 
 | Option | Bedeutung |
@@ -22,7 +22,7 @@ bleiben; wird es geschlossen, endet das Programm.
 | `--no-browser` | Oberfläche nicht automatisch öffnen |
 
 Ein zweiter Node auf demselben PC braucht einen eigenen Port und einen eigenen Datenordner:
-`meshcore-hub.exe --port 8096 --data C:\Temp\node2`
+`meshcore-hub-X.Y.Z.exe --port 8096 --data C:\Temp\node2`
 
 Im Datenordner liegt `identity.json` mit dem **privaten Schlüssel** des Knotens. Diese Datei sichern und nie weitergeben.
 Schlüssel und Nachrichtenverlauf sind dort nicht verschlüsselt.
@@ -102,7 +102,7 @@ cmake --build build --parallel
 
 Unter Linux für Windows: `cmake -S host -B build -DCMAKE_TOOLCHAIN_FILE=$PWD/host/cmake/mingw-w64.cmake`
 
-Tests: `python host/tests/integration.py build/meshcore-hub.exe` startet zwei Nodes und prüft sie gegeneinander.
+Tests: `python host/tests/integration.py build/meshcore-hub-X.Y.Z.exe` startet zwei Nodes und prüft sie gegeneinander.
 Unter Linux läuft derselbe Test auch über zwei simulierte Funkmodems (`-DMESHCORE_TESTS=ON`), die den echten Firmware-Code benutzen.
 
 ## Version

@@ -18,7 +18,7 @@ BEGIN
       VALUE "ProductName", "MeshCore Hub"
       VALUE "ProductVersion", HUB_VERSION
       VALUE "FileVersion", HUB_VERSION
-      VALUE "OriginalFilename", "meshcore-hub.exe"
+      VALUE "OriginalFilename", "meshcore-hub-" HUB_VERSION ".exe"
       VALUE "InternalName", "meshcore-hub"
     END
   END

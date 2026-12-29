@@ -2,6 +2,9 @@
 
 Neue Einträge legt `python host/tools/release.py` an. Die oberste Nummer ist die Programmversion.
 
+## 1.9.1 (2026-12-29)
+- Der Dateiname des Programms enthält die Versionsnummer, zum Beispiel meshcore-hub-1.9.1.exe.
+
 ## 1.9.0 (2026-12-29)
 - Die Kontaktliste lässt sich nach Name, Anzeigename, Art, zuletzt gehört, Weg und Empfang sortieren.
 - Die Kontaktliste lässt sich nach Name, Anzeigename, Art, zuletzt gehört und Empfang filtern.

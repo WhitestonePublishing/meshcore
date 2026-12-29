@@ -31,7 +31,7 @@ jobs:
         run: |
           cmake -S host -B build -G "MinGW Makefiles" -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
           cmake --build build --parallel 4
-          strip build/meshcore-hub.exe
+          strip (Get-Item build/meshcore-hub-*.exe).FullName
       - name: Test two nodes over LAN
         timeout-minutes: 10
         env:
@@ -42,11 +42,11 @@ jobs:
           python -c "import sys; sys.path.insert(0, 'host/tests'); import smtp_server; print(*smtp_server.make_cert(), sep='\n')" | Set-Content cert.txt
           $crt, $key = Get-Content cert.txt
           Import-Certificate -FilePath $crt -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-          python host/tests/integration.py build\meshcore-hub.exe --smtp $crt $key
+          python host/tests/integration.py (Get-Item build/meshcore-hub-*.exe).FullName.Replace("\", "/") --smtp $crt $key
       - uses: actions/upload-artifact@v4
         with:
           name: meshcore-hub-windows
-          path: build/meshcore-hub.exe
+          path: build/meshcore-hub-*.exe
 
   linux:
     runs-on: ubuntu-latest
