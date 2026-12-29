@@ -269,6 +269,8 @@ try:
     a.post("/api/contacts/alias", ok=False, conv=ja, alias="x" * 61)
     a.post("/api/contacts/alias", ok=False, conv=key, alias="Kanal")
     # packets, version
+    a.post("/api/send", to="Public", text="Paketliste")
+    until(lambda: a.get("/api/packets")["packets"], "packets are listed")
     p, full = a.get("/api/packets"), a.get("/api/packets?all=1")
     check(0 < len(p["packets"]) <= 200 and len(full["packets"]) >= len(p["packets"]) and full["total"] >= p["total"], "packet list for display and export")
     v = a.get("/api/version")["version"]
