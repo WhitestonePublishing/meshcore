@@ -22,7 +22,21 @@ struct IncomingText {
 /** How a contact was last heard. Only the last hop to this node has a measured signal. */
 struct Heard { std::vector<std::string> path; std::string link; bool has_signal; float snr, rssi; };
 
-struct PacketLog { uint32_t time; std::string dir, link, type, route; int len, hops; bool has_signal; float snr, rssi; };
+struct PacketLog {
+  uint32_t time = 0;
+  std::string dir, link, type, route;
+  int len = 0, hops = 0;
+  bool has_signal = false;
+  float snr = 0, rssi = 0;
+  // only for the export
+  uint64_t number = 0, time_ms = 0;
+  std::string from;               // network address of the neighbour
+  uint32_t airtime = 0;           // calculated time on air, 0 = not sent over LoRa
+  std::string raw, plain, hash;   // whole packet, decrypted content (if we have the key), packet hash; binary
+  std::string channel, contact;   // channel secret or public key whose key fitted; binary
+  bool from_us = false;           // contact is the receiver, not the sender
+  int signature = -1;             // adverts: 1 = valid, 0 = forged
+};
 
 struct SysClock : mesh::RTCClock {
   uint32_t getCurrentTime() override { return (uint32_t) time(nullptr); }
@@ -98,9 +112,11 @@ private:
   static std::vector<std::string> pathHashes(const uint8_t* path, uint8_t path_len);
   void heard(const ContactInfo& c, const uint8_t* path, uint8_t path_len);
   void log(const char* dir, mesh::Packet* p, int len);
+  void examine(PacketLog& e, const mesh::Packet* p);
   void fill(IncomingText& m, mesh::Packet* p, uint32_t ts);
   void contactText(const ContactInfo& c, mesh::Packet* p, uint32_t ts, const std::string& text);
 
   HostRadio& _host_radio;
   bool _last_flood = false;
+  uint64_t _packet_number = 0;
 };

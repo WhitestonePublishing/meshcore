@@ -273,6 +273,17 @@ try:
     until(lambda: a.get("/api/packets")["packets"], "packets are listed")
     p, full = a.get("/api/packets"), a.get("/api/packets?all=1")
     check(0 < len(p["packets"]) <= 200 and len(full["packets"]) >= len(p["packets"]) and full["total"] >= p["total"], "packet list for display and export")
+    until(lambda: a.get("/api/packets")["packets"][0]["link"], "sent packets name their link")
+    b.post("/api/contacts/import", card=c); a.post("/api/advert")
+    b.post("/api/send", to=b.contact("Anna"), text="Paketinhalt"); b.post("/api/advert")
+    def logged(type, what=""): return next((x for x in a.get("/api/packets?all=1")["packets"] if x["dir"] == "rx" and x["type"] == type and what in bytes.fromhex(x.get("plain", x["raw"])).decode("latin1")), None)
+    x = until(lambda: logged("TXT", "Paketinhalt"), "export holds the decrypted direct message")
+    check(x["contact"] == ja and not x["from_us"] and len(x["hash"]) == 16 and "Paketinhalt" not in bytes.fromhex(x["raw"]).decode("latin1"), "with its sender and the raw packet")
+    check(bool(x.get("from")) != bool(kiss) and bool(x.get("airtime")) == bool(kiss), "neighbour address or time on air")
+    check(until(lambda: logged("ADVERT"), "export holds an advert")["signature"] is True, "signature is checked")
+    own = next(x for x in a.get("/api/packets?all=1")["packets"] if x["dir"] == "tx" and "Paketliste" in bytes.fromhex(x.get("plain", "")).decode("latin1"))
+    check(own["channel"] == next(x["conv"] for x in a.up()["meta"]["channels"] if x["name"] == "Public"), "own channel message is readable")
+    check("raw" not in p["packets"][0], "display list stays small")
     v = a.get("/api/version")["version"]
     check(("## " + v + " (") in a.raw("GET", "/changelog.md")[1] and subprocess.run(CMD + ["--version"], capture_output=True, text=True).stdout.strip() == v, "program version " + v)
     # data of the former name

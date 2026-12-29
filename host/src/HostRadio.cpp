@@ -35,9 +35,9 @@ uint32_t HostRadio::getEstAirtimeFor(int len) {
 }
 
 bool HostRadio::startSendRaw(const uint8_t* bytes, int len) {
-  bool any = false;
-  for (auto& l : _links) if (l->isUp() && l->send(bytes, len)) any = true;
-  if (!any) return false;
+  _sent_over.clear();
+  for (auto& l : _links) if (l->isUp() && l->send(bytes, len)) _sent_over += (_sent_over.empty() ? "" : "+") + std::string(l->name());
+  if (_sent_over.empty()) return false;
   // Links queue on their own (the modem adds carrier-sense delays), so the core
   // is charged exactly the air time instead of the time the modem took.
   _sending = true;

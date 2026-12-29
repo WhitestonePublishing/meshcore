@@ -507,6 +507,16 @@ json Node::packets(bool all) {
   for (auto it = _packets.rbegin(); it != _packets.rend() && (all || a.size() < 200); ++it) {
     json j = { {"time", it->time}, {"dir", it->dir}, {"link", it->link}, {"type", it->type}, {"route", it->route}, {"len", it->len}, {"hops", it->hops} };
     if (it->has_signal) { j["snr"] = it->snr; j["rssi"] = it->rssi; }
+    if (all) {
+      auto hex = [](const std::string& s) { return toHex((const uint8_t*) s.data(), s.size()); };
+      j.update({ {"number", it->number}, {"time_ms", it->time_ms}, {"raw", hex(it->raw)}, {"hash", hex(it->hash)} });
+      if (!it->from.empty()) j["from"] = it->from;
+      if (it->airtime) j["airtime"] = it->airtime;
+      if (it->signature >= 0) j["signature"] = it->signature == 1;
+      if (!it->plain.empty()) j["plain"] = hex(it->plain);
+      if (!it->channel.empty()) j["channel"] = channelConv((const uint8_t*) it->channel.data());
+      if (!it->contact.empty()) { j["contact"] = "c:" + hex(it->contact); j["from_us"] = it->from_us; }
+    }
     a.push_back(j);
   }
   return { {"packets", a}, {"total", _packets.size()}, {"sent", _mesh->getNumSentFlood() + _mesh->getNumSentDirect()}, {"received", _mesh->getNumRecvFlood() + _mesh->getNumRecvDirect()},

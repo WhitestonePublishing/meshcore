@@ -2,6 +2,10 @@
 
 Neue Einträge legt `python host/tools/release.py` an. Die oberste Nummer ist die Programmversion.
 
+## 1.8.0 (2026-12-29)
+- Der Export des Paketmonitors enthält alle Angaben zu jedem Paket: Weg, Beteiligte, Inhalt, Signatur, Position, Sendezeit und Rohdaten.
+- Der Paketmonitor zeigt auch bei gesendeten Paketen die Verbindung.
+
 ## 1.7.0 (2026-12-29)
 - Das Programm heißt jetzt „MeshCore Hub“. Vorhandene Daten werden beim ersten Start übernommen.
 - Die Netzkarte lässt sich vergrößern und verschieben.

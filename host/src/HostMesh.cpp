@@ -1,4 +1,6 @@
 #include "HostMesh.h"
+#include <algorithm>
+#include <chrono>
 
 mesh::LocalIdentity HostMesh::newIdentity() {
   mesh::LocalIdentity id(&(HostParts::_rng));
@@ -35,8 +37,72 @@ void HostMesh::log(const char* dir, mesh::Packet* p, int len) {
   bool rx = dir[0] == 'r';
   if (rx) _last_flood = p->isRouteFlood();
   auto& r = _host_radio.last();
-  on_packet({ HostParts::_rtc.getCurrentTime(), dir, rx ? r.link : "", TYPES[p->getPayloadType() & 15], p->isRouteFlood() ? "FLOOD" : "DIRECT",
-              len, p->getPathHashCount(), rx && r.has_signal, r.snr, r.rssi });
+  PacketLog e;
+  e.time_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  e.time = (uint32_t) (e.time_ms / 1000);
+  e.number = ++_packet_number;
+  e.dir = dir;
+  e.link = rx ? r.link : dir[0] == 't' ? _host_radio.sentOver() : "";
+  e.type = TYPES[p->getPayloadType() & 15];
+  e.route = p->isRouteFlood() ? "FLOOD" : "DIRECT";
+  e.len = len;
+  e.hops = p->getPathHashCount();
+  e.has_signal = rx && r.has_signal;
+  e.snr = r.snr;
+  e.rssi = r.rssi;
+  if (rx) e.from = r.from;
+  uint8_t raw[MAX_TRANS_UNIT + 16];
+  if (p->getRawLength() <= (int) sizeof(raw)) {
+    int n = p->writeTo(raw);
+    e.raw.assign((const char*) raw, n);
+    if (e.link.find("LoRa") != std::string::npos) e.airtime = _host_radio.getEstAirtimeFor(n);
+  }
+  uint8_t hash[MAX_HASH_SIZE];
+  p->calculatePacketHash(hash);
+  e.hash.assign((const char*) hash, sizeof(hash));
+  examine(e, p);
+  on_packet(e);
+}
+
+// Reads what the core does not report: repeated packets, our own ones, and whether an advert is genuine.
+void HostMesh::examine(PacketLog& e, const mesh::Packet* p) {
+  const uint8_t* d = p->payload;
+  const int n = p->payload_len, t = p->getPayloadType();
+  uint8_t plain[MAX_PACKET_PAYLOAD + 16];
+  if (t == PAYLOAD_TYPE_ADVERT) {
+    const int head = PUB_KEY_SIZE + 4;
+    if (n < head + SIGNATURE_SIZE) return;
+    std::string msg((const char*) d, head);
+    msg.append((const char*) d + head + SIGNATURE_SIZE, std::min(n - head - SIGNATURE_SIZE, (int) MAX_ADVERT_DATA_SIZE));
+    e.signature = mesh::Identity(d).verify(d + PUB_KEY_SIZE + 4, (const uint8_t*) msg.data(), (int) msg.size());
+  } else if (t == PAYLOAD_TYPE_GRP_TXT || t == PAYLOAD_TYPE_GRP_DATA) {
+    if (n <= 1 + CIPHER_MAC_SIZE) return;
+    mesh::GroupChannel ch[4];
+    for (int i = 0, k = searchChannelsByHash(d, ch, 4); i < k; i++) {
+      int len = mesh::Utils::MACThenDecrypt(ch[i].secret, plain, d + 1, n - 1);
+      if (len <= 0) continue;
+      e.plain.assign((const char*) plain, len);
+      e.channel.assign((const char*) ch[i].secret, PUB_KEY_SIZE);
+      return;
+    }
+  } else if (t == PAYLOAD_TYPE_TXT_MSG || t == PAYLOAD_TYPE_REQ || t == PAYLOAD_TYPE_RESPONSE || t == PAYLOAD_TYPE_PATH) {
+    if (n <= 2 + CIPHER_MAC_SIZE) return;
+    for (int own = 0; own < 2; own++) {               // d[0] = receiver, d[1] = sender; both ends share one secret
+      if (!self_id.isHashMatch(d + own)) continue;
+      const uint8_t* other = d + 1 - own;
+      for (int i = 0, k = searchPeersByHash(other); i < k; i++) {
+        uint8_t secret[PUB_KEY_SIZE];
+        getPeerSharedSecret(secret, i);
+        int len = mesh::Utils::MACThenDecrypt(secret, plain, d + 2, n - 2);
+        if (len <= 0) continue;
+        e.plain.assign((const char*) plain, len);
+        e.from_us = own == 1;
+        int at = 0;                                    // the core only tells the position among the matching contacts
+        forEachContact([&](const ContactInfo& c) { if (!c.isEmptySlot() && c.id.isHashMatch(other) && at++ == i) e.contact.assign((const char*) c.id.pub_key, PUB_KEY_SIZE); });
+        return;
+      }
+    }
+  }
 }
 
 std::vector<std::string> HostMesh::pathHashes(const uint8_t* path, uint8_t path_len) {

@@ -15,6 +15,7 @@ struct RawPacket {
   float snr = 0, rssi = 0;
   bool has_signal = false;      // snr/rssi are only known for real radio links
   const char* link = "";
+  std::string from;             // network address of the neighbour (LAN only)
 };
 
 struct RadioParams {
@@ -29,6 +30,7 @@ public:
   virtual ~Link() = default;
   virtual void loop() = 0;
   virtual bool isUp() const = 0;
+  virtual const char* name() const = 0;
   virtual bool send(const uint8_t* data, int len) = 0;
   virtual bool receive(RawPacket& dest) = 0;
   virtual nlohmann::json status() const = 0;
@@ -41,6 +43,7 @@ public:
   ~LanLink() override;
   void loop() override;
   bool isUp() const override { return _error.empty(); }
+  const char* name() const override { return "LAN"; }
   bool send(const uint8_t* data, int len) override;
   bool receive(RawPacket& dest) override;
   nlohmann::json status() const override;
@@ -77,6 +80,7 @@ public:
   KissLink(const std::string& port, const RadioParams& params) : _port_name(port), _params(params) {}
   void loop() override;
   bool isUp() const override { return _state == READY; }
+  const char* name() const override { return "LoRa"; }
   bool send(const uint8_t* data, int len) override;
   bool receive(RawPacket& dest) override;
   nlohmann::json status() const override;
@@ -120,6 +124,7 @@ public:
   bool anyUp() const;
   nlohmann::json status() const;
   const RawPacket& last() const { return _last; }
+  const std::string& sentOver() const { return _sent_over; }     // links that took the latest transmission, e.g. "LAN+LoRa"
 
   int recvRaw(uint8_t* bytes, int sz) override;
   uint32_t getEstAirtimeFor(int len) override;
@@ -134,6 +139,7 @@ public:
 private:
   std::vector<std::unique_ptr<Link>> _links;
   RawPacket _last;
+  std::string _sent_over;
   bool _sending = false;
   unsigned long _send_start = 0;
   uint32_t _send_time = 0;

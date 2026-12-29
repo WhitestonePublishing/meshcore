@@ -149,6 +149,8 @@ PDF oder CSV (Semikolon, UTF-8 mit BOM), einzelne Nachrichten gehen als PDF mit 
 
 Das Programm behält die letzten 10.000 Pakete seit dem Start im Speicher. „Exportieren“ speichert sie als CSV oder als
 Excel-Datei mit echten Datums- und Zahlenwerten. `GET /api/packets?all=1` liefert sie als JSON.
+Enthalten sind Rohdaten, Weg, Beteiligte, Signaturprüfung und, soweit der Schlüssel vorliegt, der entschlüsselte Inhalt.
+Die Spalten stehen in `ui/export.js` (`PKT`).
 
 ## Netzkarte
 

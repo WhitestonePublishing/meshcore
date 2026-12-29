@@ -124,7 +124,9 @@ void LanLink::loop() {
   if (!_error.empty()) return;
   for (int i = 0; i < 32 && _rx.size() < 64; i++) {
     char buf[2048];
-    int n = (int) recvfrom(_sock, buf, sizeof(buf), 0, nullptr, nullptr);
+    sockaddr_in from{};
+    socklen_t from_len = sizeof(from);
+    int n = (int) recvfrom(_sock, buf, sizeof(buf), 0, (sockaddr*) &from, &from_len);
     if (n <= 0) break;
     if (n <= (int) HEADER || n > (int) HEADER + MAX_TRANS_UNIT || memcmp(buf, MAGIC, 4) != 0) continue;
     if (memcmp(buf + 4, _instance, 8) == 0) continue;     // our own transmission
@@ -135,6 +137,7 @@ void LanLink::loop() {
     RawPacket p;
     p.data.assign(buf + HEADER, buf + n);
     p.link = "LAN";
+    p.from = std::string(inet_ntoa(from.sin_addr)) + ":" + std::to_string(ntohs(from.sin_port));
     _rx.push_back(std::move(p));
     _received++;
   }

@@ -212,7 +212,14 @@ dialog h2 { margin-bottom: 12px; }
 
 <section id="h-pkt"><h2>Pakete</h2>
 <p>Der Paketmonitor zeigt die letzten 200 Funk- und Netzwerkpakete, auch fremde und verschlüsselte. Er hilft bei der Fehlersuche: Siehst du hier empfangene Pakete, funktioniert die Verbindung.</p>
-<p>„Exportieren“ speichert alle Pakete seit dem Programmstart als Excel- oder CSV-Datei im Download-Ordner, höchstens die letzten 10.000. Beim Beenden des Programms geht diese Liste verloren.</p>
+<p>„Exportieren“ speichert alle Pakete seit dem Programmstart als Excel- oder CSV-Datei im Download-Ordner, höchstens die letzten 10.000. Beim Beenden des Programms geht diese Liste verloren. Die Datei enthält zu jedem Paket alles, was sich ablesen lässt, je nach Typ sind einzelne Spalten leer:</p>
+<ul><li><strong>Übertragung:</strong> Zeit auf die Millisekunde, Verbindung, Netzwerkadresse der Gegenstelle, Empfangswerte und die berechnete Sendezeit bei LoRa.</li>
+<li><strong>Weg:</strong> Bei FLOOD die Repeater, die das Paket schon weitergegeben haben, bei DIRECT die noch vor ihm liegenden.</li>
+<li><strong>Exemplar:</strong> Dasselbe Paket kommt oft über mehrere Wege an. Gleiche Paket-ID heißt gleiches Paket.</li>
+<li><strong>Beteiligte:</strong> Absender, Empfänger und Kanal. Pakete nennen meist nur ein Byte des Schlüssels. „möglich:“ steht vor allen bekannten Geräten, auf die es passt. Absendernamen in Kanälen sind nicht geprüft.</li>
+<li><strong>Inhalt:</strong> Lesbar bei Ankündigungen, deinen Kanälen und deinen eigenen Direktnachrichten. Alles andere bleibt verschlüsselt.</li>
+<li><strong>Rohdaten:</strong> Prüfcode, Kopfdaten und das ganze Paket in Hexadezimalschreibweise für andere Auswertungsprogramme. „0x“ davor verhindert, dass Excel sie als Zahl liest.</li></ul>
+<p>Weil Nachrichtentexte enthalten sind, gib die Datei nur an Personen weiter, die sie lesen dürfen.</p>
 <ul><li><strong>ADVERT</strong> ist eine Ankündigung, <strong>TXT</strong> eine Direktnachricht, <strong>GRP_TXT</strong> eine Kanalnachricht, <strong>ACK</strong> eine Quittung, <strong>PATH</strong> eine Weginformation.</li>
 <li><strong>FLOOD</strong> geht an alle, <strong>DIRECT</strong> folgt einem bekannten Weg.</li></ul></section>
 
@@ -887,7 +894,7 @@ async function packetExport() {
   const n = (await api("packets")).total, csv = h("button", { class: "btn go", disabled: !n }, "Als CSV"), xlsx = h("button", { class: "btn go", disabled: !n }, "Als Excel-Datei");
   csv.onclick = busy(csv, async () => { await exportPacketsCsv(); close(); });
   xlsx.onclick = busy(xlsx, async () => { await exportPacketsXlsx(); close(); });
-  dialog("Paketmonitor exportieren", h("p", {}, n ? plural(n, "Paket", "Pakete") + ", neueste zuerst" : "Seit dem Start wurden noch keine Pakete übertragen."), h("p", { class: "note" }, "Exportiert werden alle Pakete seit dem Programmstart, höchstens die letzten 10.000. Die Tabelle im Fenster zeigt davon nur die neuesten 200."), h("div", { class: "acts" }, xlsx, csv, cancel("Abbrechen")));
+  dialog("Paketmonitor exportieren", h("p", {}, n ? plural(n, "Paket", "Pakete") + ", neueste zuerst" : "Seit dem Start wurden noch keine Pakete übertragen."), h("p", { class: "note" }, "Exportiert werden alle Pakete seit dem Programmstart, höchstens die letzten 10.000. Die Tabelle im Fenster zeigt davon nur die neuesten 200. Die Datei enthält alle bekannten Angaben je Paket, auch den Text von Nachrichten, die dieser Knoten lesen kann. Gib sie nur an Personen weiter, die ihn sehen dürfen."), h("div", { class: "acts" }, xlsx, csv, cancel("Abbrechen")));
 }
 async function drawPackets() {
   let p; try { p = await api("packets"); } catch { return; }
@@ -895,7 +902,7 @@ async function drawPackets() {
   $("#pktsum").textContent = `${p.received} empfangen, ${p.sent} gesendet, ${de(p.tx_air_ms / 1000)} s Sendezeit, noch ${de(p.tx_budget_ms / 1000, 0)} s verfügbar`;
   if (!changed("pkt", box, p.packets)) return;
   box.replaceChildren(p.packets.length ? h("table", { class: "num" }, h("thead", {}, h("tr", {}, ["Zeit", "Richtung", "Verbindung", "Typ", "Art", "Repeater", "Byte", "SNR (dB)", "RSSI (dBm)"].map(x => h("th", { scope: "col" }, x)))),
-    h("tbody", {}, p.packets.map(k => h("tr", { class: k.dir === "tx" ? "own" : "" }, [time(k.time) + ":" + two(new Date(k.time * 1000).getSeconds()), DIR[k.dir], k.link ? linkName(k.link) : "–", k.type, k.route, k.hops, k.len, k.snr === undefined ? "–" : de(k.snr, 2), k.rssi === undefined ? "–" : de(k.rssi, 0)].map(x => h("td", {}, String(x))))))) : h("p", { class: "soft" }, "Seit dem Start wurden noch keine Pakete übertragen."));
+    h("tbody", {}, p.packets.map(k => h("tr", { class: k.dir === "tx" ? "own" : "" }, [time(k.time) + ":" + two(new Date(k.time * 1000).getSeconds()), DIR[k.dir], k.link ? k.link.split("+").map(linkName).join(" und ") : "–", k.type, k.route, k.hops, k.len, k.snr === undefined ? "–" : de(k.snr, 2), k.rssi === undefined ? "–" : de(k.rssi, 0)].map(x => h("td", {}, String(x))))))) : h("p", { class: "soft" }, "Seit dem Start wurden noch keine Pakete übertragen."));
 }
 
 // ---- Settings ----

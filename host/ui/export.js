@@ -42,42 +42,179 @@ function exportCsv(list) {
 }
 function saveCsv(rows, file) { download(new Blob(["\ufeff" + rows.map(r => r.map(csvCell).join(";")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), file + fileStamp() + ".csv"); }
 
-// ---- Packet monitor ----
-const PKT = [["Datum", 12], ["Uhrzeit", 11], ["Richtung", 13], ["Verbindung", 14], ["Typ", 13], ["Art", 12], ["Repeater", 11], ["Byte", 8], ["SNR (dB)", 11], ["RSSI (dBm)", 13]];
-const pktRow = k => [DIR[k.dir], k.link ? linkName(k.link) : "", k.type, k.route, k.hops, k.len, k.snr, k.rssi];
-const allPackets = async () => (await api("packets?all=1")).packets;
-async function exportPacketsCsv() { saveCsv([PKT.map(c => c[0]), ...(await allPackets()).map(k => [fullDate(k.time), fullTime(k.time), ...pktRow(k)])], "Paketmonitor_"); }
+// ---- Packet monitor: everything a packet reveals, see docs/packet_format.md and docs/payloads.md ----
+const MEANING = { REQ: "Anfrage", RESPONSE: "Antwort", TXT: "Direktnachricht", ACK: "Quittung", ADVERT: "Ankündigung", GRP_TXT: "Kanalnachricht", GRP_DATA: "Kanaldaten", ANON_REQ: "Anmeldung oder anonyme Anfrage", PATH: "Weginformation", TRACE: "Wegmessung", MULTIPART: "Teil einer Paketfolge", CONTROL: "Steuerpaket", RAW: "Eigenes Format" };
+const KIND = Object.keys(MEANING).slice(0, 12), TEXTKIND = ["Text", "Befehl oder Antwort", "Signierter Text", "Befehl"];
+const REQUEST = { 1: "Statistik", 2: "Verbindung halten", 3: "Telemetrie", 4: "Messwerte im Zeitraum", 5: "Zugriffsliste", 6: "Nachbarn", 8: "Telemetrie abonnieren", 9: "Telemetrie abbestellen" };
+const hexOf = b => [...b].map(x => x.toString(16).padStart(2, "0")).join(""), bytesOf = t => Uint8Array.from((t || "").match(/../g) || [], x => parseInt(x, 16));
+const x0 = t => t ? "0x" + t : "";          // keeps Excel from reading 12e4 as a number
+// Reads little-endian fields one after the other and throws at the end of the data.
+class Reader {
+  constructor(b) { this.b = b; this.i = 0; }
+  get left() { return this.b.length - this.i; }
+  take(n = this.left) { if (n > this.left) throw new RangeError("zu kurz"); const r = this.b.subarray(this.i, this.i + n); this.i += n; return r; }
+  hex(n) { return hexOf(this.take(n)); }
+  int(n, signed) { const v = this.take(n).reduce((s, x, i) => s + x * 2 ** (8 * i), 0); return signed && v >= 2 ** (8 * n - 1) ? v - 2 ** (8 * n) : v; }
+  text() { const r = this.take(), e = r.indexOf(0); return new TextDecoder().decode(e < 0 ? r : r.subarray(0, e)); }
+}
+const when = s => ({ at: s });              // a date in a cell
+function whoFits(hash) {                    // a hash is only the start of a key, so several devices can fit
+  const l = S.meta.contacts.filter(c => c.conv.slice(2).startsWith(hash)).map(full);
+  if (S.meta.public_key.startsWith(hash)) l.unshift(S.meta.settings.name);
+  return l.length ? "möglich: " + l.join(" oder ") : "";
+}
+function readPath(r) {
+  const n = r.int(1), size = (n >> 6) + 1;
+  return Array.from({ length: n & 63 }, () => r.hex(size));
+}
+const hops = l => l.map(x0).join(", "), hopNames = l => l.map(p => resolve(p).name).join(", ");
+const snrs = b => [...b].map(x => de((x > 127 ? x - 256 : x) / 4, 2) + " dB").join(", ");
+function readPacket(k) {
+  const o = { more: [] }, add = (a, b) => { if (b !== undefined && b !== "") o.more.push(a + ": " + b); }, me = S.meta.settings.name;
+  try {
+    const r = new Reader(bytesOf(k.raw));
+    o.head = r.hex(1);
+    const head = parseInt(o.head, 16), transport = (head & 3) === 0 || (head & 3) === 3;
+    o.version = (head >> 6) + 1;
+    if (transport) { o.code1 = r.int(2); o.code2 = r.int(2); }
+    const at = r.i, path = readPath(r);
+    o.hashSize = (r.b[at] >> 6) + 1;
+    const body = r.take(), d = new Reader(body), plain = k.plain && new Reader(bytesOf(k.plain)), type = k.type;
+    o.body = hexOf(body); o.size = body.length;
+    if (type === "TRACE") add("Gemessener SNR je Strecke", snrs(r.b.subarray(at + 1, r.b.length - body.length))); else o.path = path;
+    o.state = "nicht verschlüsselt";
+    if (["REQ", "RESPONSE", "TXT", "PATH"].includes(type)) {
+      o.state = "verschlüsselt";
+      o.toHash = d.hex(1); o.fromHash = d.hex(1); o.mac = d.hex(2);
+      const other = k.contact && (label(k.contact) || "Entfernter Kontakt");
+      o.sender = !other ? whoFits(o.fromHash) : k.from_us ? me : other;
+      o.receiver = !other ? whoFits(o.toHash) : k.from_us ? other : me;
+      if (other) o.key = k.from_us ? S.meta.public_key : k.contact.slice(2);
+    } else if (type === "GRP_TXT" || type === "GRP_DATA") {
+      o.state = "verschlüsselt";
+      o.channelHash = d.hex(1); o.mac = d.hex(2);
+      if (k.channel) o.channel = name(k.channel) || "Entfernter Kanal";
+    } else if (type === "ANON_REQ") {
+      o.state = "verschlüsselt";
+      o.toHash = d.hex(1); o.receiver = whoFits(o.toHash);
+      o.key = d.hex(32); o.fromHash = o.key.slice(0, 2); o.mac = d.hex(2);
+      o.sender = label("c:" + o.key) || "";
+    } else if (type === "ACK") {
+      o.ack = d.hex(4);
+      if (d.left) add("Zusatz", x0(d.hex()));
+    } else if (type === "ADVERT") {
+      o.key = d.hex(32); o.fromHash = o.key.slice(0, 2);
+      o.clock = when(d.int(4)); o.signature = d.hex(64);
+      o.genuine = k.signature === undefined ? "" : k.signature ? "gültig" : "ungültig";
+      o.sender = label("c:" + o.key) || (o.key === S.meta.public_key ? me : "");
+      if (d.left) {
+        const f = d.int(1);
+        o.device = TYPES[f & 15] || "Art " + (f & 15);
+        if (f & 16) { o.lat = d.int(4, true) / 1e6; o.lon = d.int(4, true) / 1e6; }
+        if (f & 32) add("Merkmal 1", d.int(2));
+        if (f & 64) add("Merkmal 2", d.int(2));
+        if (f & 128) { o.text = d.text(); o.sender ||= o.text; }
+      }
+    } else if (type === "TRACE") {
+      add("Kennung", x0(d.hex(4))); add("Prüfwert", x0(d.hex(4)));
+      const size = 1 << (d.int(1) & 3);
+      o.path = []; while (d.left >= size) o.path.push(d.hex(size));
+    } else if (type === "MULTIPART") {
+      const f = d.int(1);
+      add("Noch folgende Teile", f >> 4); add("Enthaltener Typ", KIND[f & 15] || f & 15);
+      if ((f & 15) === 3) o.ack = d.hex(4);
+    } else if (type === "CONTROL") {
+      const f = d.int(1), sub = f >> 4;
+      if (sub === 8) {
+        const mask = d.int(1);
+        add("Art", "Suche nach Geräten"); add("Gesucht", Object.entries(TYPES).filter(([i]) => mask >> i & 1).map(x => x[1]).join(", "));
+        add("Kennung", x0(d.hex(4)));
+        if (d.left >= 4) { const t = d.int(4); if (t) add("Seit", fullDate(t) + " " + fullTime(t)); }
+      } else if (sub === 9) {
+        add("Art", "Antwort auf Suche"); o.device = TYPES[f & 15] || "Art " + (f & 15);
+        add("SNR beim Gegenüber", snrs(d.take(1))); add("Kennung", x0(d.hex(4)));
+        o.key = d.hex(); o.fromHash = o.key.slice(0, 2);
+        const c = S.meta.contacts.filter(c => c.conv.slice(2).startsWith(o.key)); if (c.length === 1) o.sender = full(c[0]);
+      } else add("Unterart", sub);
+    }
+    if (plain) { o.state = "entschlüsselt"; o.plain = k.plain; readPlain(type, plain, o, add); }
+  } catch (e) { if (!(e instanceof RangeError)) throw e; add("Hinweis", "Paket ist unvollständig oder hat ein unbekanntes Format"); }
+  return o;
+}
+function readPlain(type, r, o, add) {
+  if (type === "TXT" || type === "GRP_TXT") {
+    o.clock = when(r.int(4));
+    const f = r.int(1);
+    o.attempt = (f & 3) + 1; add("Textart", TEXTKIND[f >> 2] || f >> 2);
+    if (type === "TXT" && f >> 2 === 2) { const p = r.hex(4); add("Verfasser", whoFits(p) || "Unbekannt " + p); }
+    o.text = r.text();
+    const m = type === "GRP_TXT" && o.text.match(/^([^]*?): ([^]*)$/);
+    if (m) [, o.sender, o.text] = m;
+  } else if (type === "GRP_DATA") { add("Datenart", x0(r.int(2).toString(16).padStart(4, "0"))); add("Daten", x0(r.hex(r.int(1)))); }
+  else if (type === "REQ") { o.clock = when(r.int(4)); const t = r.int(1); add("Anfrage", REQUEST[t] || "Art " + t); }
+  else if (type === "RESPONSE") add("Gehört zu Anfrage", x0(r.hex(4)));
+  else if (type === "PATH") {
+    const p = readPath(r), t = r.int(1) & 15;
+    add("Übermittelter Weg", p.length ? hopNames(p) + " (" + hops(p) + ")" : "direkt");
+    if (t === 3) o.ack = r.hex(4); else if (t !== 15) add("Zusatz", MEANING[KIND[t]] || "Art " + t);
+  }
+}
+const links = l => l ? l.split("+").map(linkName).join(" und ") : "";
+// Title, width, value of k = packet as reported by the program, o = its decoded content
+const PKT = [
+  ["Nummer", 10, k => k.number], ["Datum", 12, k => ({ day: k.time_ms })], ["Uhrzeit", 14, k => ({ clock: k.time_ms })], ["Richtung", 12, k => DIR[k.dir]], ["Verbindung", 14, k => links(k.link)], ["Gegenstelle", 21, k => k.from],
+  ["Typ", 12, k => k.type], ["Bedeutung", 18, k => MEANING[k.type]], ["Art", 10, k => k.route], ["Repeater", 11, (k, o) => k.type === "TRACE" ? o.path?.length : k.hops], ["Weg (Kennungen)", 20, (k, o) => hops(o.path || [])], ["Weg (Namen)", 30, (k, o) => hopNames(o.path || [])],
+  ["Byte", 8, k => k.raw.length / 2], ["SNR (dB)", 11, k => k.snr], ["RSSI (dBm)", 13, k => k.rssi], ["Sendezeit (ms)", 16, k => k.airtime],
+  ["Paket-ID", 21, k => x0(k.hash)], ["Exemplar", 11, k => k.copy], ["Exemplare gesamt", 18, k => k.copies],
+  ["Absender", 26, (k, o) => o.sender], ["Absender-Kennung", 19, (k, o) => x0(o.fromHash)], ["Empfänger", 26, (k, o) => o.receiver], ["Empfänger-Kennung", 20, (k, o) => x0(o.toHash)], ["Kanal", 18, (k, o) => o.channel], ["Kanal-Kennung", 16, (k, o) => x0(o.channelHash)],
+  ["Verschlüsselung", 21, (k, o) => o.state], ["Inhalt", 50, (k, o) => o.text], ["Uhr des Absenders", 21, (k, o) => o.clock], ["Versuch", 10, (k, o) => o.attempt], ["Quittung", 13, (k, o) => x0(o.ack)],
+  ["Öffentlicher Schlüssel", 30, (k, o) => o.key], ["Gerätetyp", 12, (k, o) => o.device], ["Breitengrad", 13, (k, o) => o.lat], ["Längengrad", 13, (k, o) => o.lon], ["Signatur", 11, (k, o) => o.genuine], ["Signatur (hex)", 30, (k, o) => x0(o.signature)], ["Weitere Angaben", 50, (k, o) => o.more.join("; ")],
+  ["Prüfcode", 11, (k, o) => x0(o.mac)], ["Kopfbyte", 11, (k, o) => x0(o.head)], ["Protokollversion", 17, (k, o) => o.version], ["Byte je Kennung", 17, (k, o) => o.hashSize], ["Transportcode 1", 17, (k, o) => o.code1], ["Transportcode 2", 17, (k, o) => o.code2],
+  ["Nutzdaten (Byte)", 17, (k, o) => o.size], ["Nutzdaten (hex)", 40, (k, o) => x0(o.body)], ["Entschlüsselt (hex)", 40, (k, o) => x0(o.plain)], ["Ganzes Paket (hex)", 40, k => x0(k.raw)],
+];
+async function packetRows() {
+  const list = (await api("packets?all=1")).packets, seen = new Map();
+  for (const k of [...list].reverse()) { k.copy = (seen.get(k.hash) || 0) + 1; seen.set(k.hash, k.copy); }
+  return list.map(k => { k.copies = seen.get(k.hash); const o = readPacket(k); return PKT.map(c => c[2](k, o)); });
+}
+async function exportPacketsCsv() {
+  const cell = v => typeof v !== "object" || v === null ? v : v.at !== undefined ? fullDate(v.at) + " " + fullTime(v.at) : v.day ? fullDate(v.day / 1000) : fullTime(v.clock / 1000) + "," + String(v.clock % 1000).padStart(3, "0");
+  saveCsv([PKT.map(c => c[0]), ...(await packetRows()).map(r => r.map(cell))], "Paketmonitor_");
+}
 async function exportPacketsXlsx() {
-  const rows = (await allPackets()).map(k => { const s = k.time - new Date(k.time * 1000).getTimezoneOffset() * 60, day = Math.floor(s / 86400); return [{ v: day + 25569, s: 2 }, { v: (s - day * 86400) / 86400, s: 3 }, ...pktRow(k)]; });
-  download(xlsx("Paketmonitor", PKT, rows), "Paketmonitor_" + fileStamp() + ".xlsx");
+  const local = ms => (ms - new Date(ms).getTimezoneOffset() * 60000) / 864e5 + 25569;
+  const cell = v => typeof v !== "object" || v === null ? v : v.at !== undefined ? { v: local(v.at * 1000), s: 4 } : v.day ? { v: Math.floor(local(v.day)), s: 2 } : { v: local(v.clock) % 1, s: 3 };
+  download(await xlsx("Paketmonitor", PKT, (await packetRows()).map(r => r.map(cell))), "Paketmonitor_" + fileStamp() + ".xlsx");
 }
 
 // ---- Excel: one sheet with a fixed header row and filters. An .xlsx file is a ZIP archive of XML files. ----
 function xlsx(title, cols, rows) {
   const esc = t => String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const ref = (c, r) => String.fromCharCode(65 + c) + r, last = ref(cols.length - 1, rows.length + 1);       // up to 26 columns
+  const col = c => (c > 25 ? String.fromCharCode(64 + Math.floor(c / 26)) : "") + String.fromCharCode(65 + c % 26), ref = (c, r) => col(c) + r, end = col(cols.length - 1), last = end + (rows.length + 1);
   const text = (t, at, s) => `<c r="${at}"${s ? ` s="${s}"` : ""} t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`;
   const cell = (v, at) => v === undefined || v === null || v === "" ? "" : typeof v === "number" ? `<c r="${at}"><v>${v}</v></c>` : typeof v === "object" ? `<c r="${at}" s="${v.s}"><v>${v.v}</v></c>` : text(v, at);
   const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', M = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", O = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", R = "http://schemas.openxmlformats.org/package/2006/relationships", T = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
   return zip([
     ["[Content_Types].xml", X + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${T}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`],
     ["_rels/.rels", X + `<Relationships xmlns="${R}"><Relationship Id="rId1" Type="${O}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ["xl/workbook.xml", X + `<workbook xmlns="${M}" xmlns:r="${O}"><sheets><sheet name="${esc(title)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${esc(title)}!$A$1:$${last[0]}$${rows.length + 1}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">${esc(title)}!$1:$1</definedName></definedNames></workbook>`],
+    ["xl/workbook.xml", X + `<workbook xmlns="${M}" xmlns:r="${O}"><sheets><sheet name="${esc(title)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${esc(title)}!$A$1:$${end}$${rows.length + 1}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">${esc(title)}!$1:$1</definedName></definedNames></workbook>`],
     ["xl/_rels/workbook.xml.rels", X + `<Relationships xmlns="${R}"><Relationship Id="rId1" Type="${O}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
-    ["xl/styles.xml", X + `<styleSheet xmlns="${M}"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\.mm\\.yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ["xl/styles.xml", X + `<styleSheet xmlns="${M}"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd\\.mm\\.yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss.000"/><numFmt numFmtId="166" formatCode="dd\\.mm\\.yyyy\\ hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
     ["xl/worksheets/sheet1.xml", X + `<worksheet xmlns="${M}"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[1]}" customWidth="1"/>`).join("")}</cols><sheetData><row r="1">${cols.map((c, i) => text(c[0], ref(i, 1), 1)).join("")}</row>${rows.map((r, j) => `<row r="${j + 2}">${r.map((v, i) => cell(v, ref(i, j + 2))).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${last}"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>`],
   ]);
 }
-// Uncompressed ZIP archive
-function zip(files) {
+// ZIP archive
+async function zip(files) {
   const table = Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
   const crc = b => { let c = ~0; for (const x of b) c = table[(c ^ x) & 255] ^ c >>> 8; return ~c >>> 0; };
   const d = new Date(), date = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate(), clock = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
   const record = (sig, f) => { const b = new DataView(new ArrayBuffer(4 + f.reduce((n, x) => n + x[1], 0))); b.setUint32(0, sig, true); let o = 4; for (const [v, n] of f) { n === 4 ? b.setUint32(o, v, true) : b.setUint16(o, v, true); o += n; } return b; };
   const body = [], dir = [], size = l => l.reduce((n, x) => n + x.byteLength, 0), utf8 = new TextEncoder();
   for (const [file, text] of files) {
-    const n = utf8.encode(file), b = utf8.encode(text), at = size(body), same = [[20, 2], [0, 2], [0, 2], [clock, 2], [date, 2], [crc(b), 4], [b.length, 4], [b.length, 4], [n.length, 2], [0, 2]];
-    body.push(record(0x04034b50, same), n, b);
+    const n = utf8.encode(file), b = utf8.encode(text), at = size(body);
+    const z = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+    const same = [[20, 2], [0, 2], [8, 2], [clock, 2], [date, 2], [crc(b), 4], [z.length, 4], [b.length, 4], [n.length, 2], [0, 2]];
+    body.push(record(0x04034b50, same), n, z);
     dir.push(record(0x02014b50, [[20, 2], ...same, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]]), n);
   }
   return new Blob([...body, ...dir, record(0x06054b50, [[0, 2], [0, 2], [files.length, 2], [files.length, 2], [size(dir), 4], [size(body), 4], [0, 2]])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
