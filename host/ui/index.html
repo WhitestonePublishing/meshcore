@@ -51,6 +51,7 @@ p { margin: 0; }
 .btn.bad { color: var(--bad); }
 .btn.small { min-height: 34px; padding: 0 11px; }
 .btn:disabled { opacity: .5; cursor: default; }
+.sort { font-weight: 600; white-space: nowrap; } th[aria-sort=ascending] .sort, th[aria-sort=descending] .sort { color: var(--text); }
 .chip[aria-pressed=true] { background: var(--mark); color: var(--onmark); border-color: var(--text); }
 .plain { border: 0; background: none; padding: 0; text-align: left; font-weight: inherit; }
 .plain:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -152,13 +153,17 @@ dialog h2 { margin-bottom: 12px; }
 <p>MeshCore Node läuft, solange das zugehörige Konsolenfenster offen ist. Schließt du nur die Oberfläche, empfängt das Programm im Hintergrund weiter. Ein erneuter Start öffnet die Oberfläche wieder.</p></section>
 
 <section id="h-log"><h2>Funkbuch</h2>
-<p>Das Funkbuch zeigt alle Nachrichten in einer Tabelle, die neueste oben. Neue Zeilen haben links einen farbigen Balken, deine eigenen einen getönten Hintergrund.</p>
+<p>Das Funkbuch zeigt alle Nachrichten in einer Tabelle, zunächst die neueste oben. Neue Zeilen haben links einen farbigen Balken, deine eigenen einen getönten Hintergrund.</p>
 <ul><li><strong>Filtern:</strong> Die Knöpfe oben beschränken die Tabelle auf einen Kanal oder auf Direktnachrichten. Eine Zahl darauf bedeutet ungelesene Nachrichten.</li>
 <li><strong>Suchen:</strong> Das Suchfeld findet Text und Namen.</li>
+<li><strong>Sortieren:</strong> Klicke auf die Überschrift Zeit, Station, Kanal oder Weg. Ein zweiter Klick dreht die Reihenfolge um. Beim Weg kommen zuerst direkte Nachrichten, dann solche über einen, zwei und mehr Repeater.</li>
+<li><strong>Weitere Filter:</strong> „Filter“ blendet die Auswahl für Zeit, Station und Weg ein, auch für einen bestimmten Repeater. Den Kanal wählst du mit den Knöpfen oben. Solange ein Filter oder eine Suche aktiv ist, gelten neue Nachrichten nicht als gelesen.</li>
+<li><strong>Exportieren:</strong> Speichert die aktuelle Ansicht mit Filtern und Sortierung als PDF oder CSV im Download-Ordner. Enthalten sind alle passenden Nachrichten. Die CSV-Datei hat zusätzliche Spalten und lässt sich in Excel öffnen.</li>
 <li><strong>Weg:</strong> „direkt“ heißt ohne Zwischenstation. Sonst steht dort der Repeater oder die Zahl der Repeater. „bekannter Weg“ heißt, dass der Absender die Nachricht gezielt geschickt hat; die Zahl der Stationen ist dann nicht erkennbar.</li>
 <li><strong>Empfang:</strong> Der Signal-Rausch-Abstand (SNR) in Dezibel. Je höher, desto besser. Er gilt für die letzte Funkstrecke zu dir.</li>
 <li><strong>Weitergeleitet:</strong> Ob und wann die Nachricht per Mail, an eine Webadresse oder ins Netz weitergegeben wurde.</li>
-<li><strong>Einzelheiten:</strong> Ein Klick auf den Text öffnet alle Angaben zur Nachricht und einen Knopf zum Antworten.</li></ul></section>
+<li><strong>Einzelheiten:</strong> Ein Klick auf den Text öffnet alle Angaben zur Nachricht und Knöpfe zum Antworten und zum Speichern dieser Nachricht als PDF.</li></ul>
+<p>Exportierte Dateien sind nicht verschlüsselt. Die CSV-Datei und das PDF einer einzelnen Nachricht enthalten auch die Mailadressen, an die weitergeleitet wurde.</p></section>
 
 <section id="h-send"><h2>Nachrichten senden</h2>
 <p>Wähle unten im Funkbuch unter „An“ einen Kanal oder Kontakt, schreib den Text und klicke auf „Senden“. Die Zahl daneben zeigt, wie viel Platz noch bleibt. Umlaute zählen doppelt, Emojis vierfach.</p>
@@ -223,7 +228,7 @@ dialog h2 { margin-bottom: 12px; }
 <section id="h-data"><h2>Daten und Lizenzen</h2>
 <p>Alle Daten liegen auf diesem PC unter <strong>%APPDATA%\MeshCore Node</strong>. Die Datei identity.json enthält deinen privaten Schlüssel. Sichere sie und gib sie nie weiter. Nachrichten und Kontakte sind dort nicht verschlüsselt.</p>
 <p>Programme auf diesem PC können über die lokale Schnittstelle Nachrichten senden, ein Beispiel steht unter „Weiterleitungen“.</p>
-<p>MeshCore Node baut auf MeshCore auf (MIT-Lizenz, github.com/meshcore-dev/MeshCore) und verwendet cpp-httplib, JSON for Modern C++ und Crypto (MIT), Leaflet (BSD-2-Clause) sowie die Schrift Archivo (SIL Open Font License). Kartendaten: © OpenStreetMap-Mitwirkende.</p></section>
+<p>MeshCore Node baut auf MeshCore auf (MIT-Lizenz, github.com/meshcore-dev/MeshCore) und verwendet cpp-httplib, JSON for Modern C++, Crypto und jsPDF (MIT), Leaflet (BSD-2-Clause) sowie die Schrift Archivo (SIL Open Font License). Kartendaten: © OpenStreetMap-Mitwirkende.</p></section>
 </template>
 <script>
 "use strict";
@@ -242,7 +247,7 @@ function h(tag, attrs, ...kids) {
 }
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false && x !== ""));
 function s(tag, attrs) { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
-const S = { rev: 0, msgs: new Map(), meta: null, links: [], air: 0, page: "log", filter: "all", q: "", to: "", draft: "", limit: 300, fresh: new Set(), node: null, age: 7, max: 40, online: true };
+const S = { rev: 0, msgs: new Map(), meta: null, links: [], air: 0, page: "log", filter: "all", q: "", sort: "time", desc: true, range: "all", from: "", until: "", station: "", way: "", panel: false, to: "", draft: "", limit: 300, fresh: new Set(), node: null, age: 7, max: 40, online: true };
 const PAGES = [["log", "Funkbuch"], ["net", "Netz"], ["fwd", "Weiterleitungen"], ["book", "Kanäle und Kontakte"], ["pkt", "Pakete"], ["set", "Einstellungen"], ["help", "Hilfe"]];
 const TYPES = { 1: "Person", 2: "Repeater", 3: "Raum", 4: "Sensor" };
 const bytes = t => new TextEncoder().encode(t).length;
@@ -297,12 +302,19 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => pain
 
 // ---- Data ----
 const all = () => [...S.meta.channels, ...S.meta.contacts];
-const find = conv => all().find(c => c.conv === conv);
+// Look-up tables, rebuilt whenever contacts or channels change.
+function index() {
+  if (S.idx?.meta === S.meta) return S.idx;
+  const i = S.idx = { meta: S.meta, conv: new Map(all().map(c => [c.conv, c])), names: new Map(), hashes: new Map() };
+  for (const c of S.meta.contacts) i.names.set(c.name, [...(i.names.get(c.name) || []), c]);
+  return i;
+}
+const find = conv => index().conv.get(conv);
 const name = conv => find(conv)?.name;
 // Own display name first, the announced name always stays visible.
 const full = c => c.alias ? c.alias + " (" + c.name + ")" : c.name;
 const label = conv => { const c = find(conv); return c && full(c); };
-function person(m) { const c = isCh(m.conv) ? S.meta.contacts.filter(x => x.name === m.sender) : [find(m.conv)]; return c.length === 1 ? c[0]?.alias : undefined; }
+function person(m) { const c = isCh(m.conv) ? index().names.get(m.sender) || [] : [find(m.conv)]; return c.length === 1 ? c[0]?.alias : undefined; }
 // On the map only: leaves out the parts entered beside it, e.g. "DE-HE-".
 function brief(t) {
   let r = t;
@@ -316,6 +328,11 @@ const inFilter = (m, f) => f === "all" || (f === "direct" ? !isCh(m.conv) : m.co
 function unread(f) { let n = 0; for (const m of S.msgs.values()) if (isUnread(m) && inFilter(m, f)) n++; return n; }
 // Packets name repeaters only by the first byte(s) of their key.
 function resolve(hash) {
+  const memo = index().hashes;
+  if (!memo.has(hash)) memo.set(hash, lookup(hash));
+  return memo.get(hash);
+}
+function lookup(hash) {
   const c = S.meta.contacts.filter(x => (x.type === 2 || x.type === 3) && x.conv.slice(2).startsWith(hash));
   return c.length === 1 ? { id: c[0].conv, name: full(c[0]) } : { id: "u:" + hash, name: (c.length ? "Mehrdeutig " : "Unbekannt ") + hash };
 }
@@ -361,15 +378,16 @@ async function doPoll() {
   if (S.page === "set") drawLinks();
   if (S.page === "pkt") drawPackets();
   seen();
+  if (S.page === "log") drawBar();
   drawTop();
 }
 function seen() {
-  if (S.page !== "log" || document.hidden) return;
+  if (S.page !== "log" || document.hidden || S.q.trim() || filters().length) return;      // hidden rows do not count as read
   const items = {};
   for (const m of S.msgs.values()) if (isUnread(m) && inFilter(m, S.filter)) items[m.conv] = Math.max(items[m.conv] || 0, m.id);
   if (Object.keys(items).length) { Object.assign(S.meta.read, items); api("read", { items }).catch(() => {}); }
 }
-const refresh = () => ({ log: () => { drawBar(); drawTo(); drawLog(); }, net: drawNet, fwd: drawFwd, book: drawBook, set: drawMail }[S.page]?.());
+const refresh = () => ({ log: () => { drawBar(); drawTo(); drawFilters(); drawLog(); }, net: drawNet, fwd: drawFwd, book: drawBook, set: drawMail }[S.page]?.());
 
 // ---- Shell ----
 function drawTop() {
@@ -394,20 +412,22 @@ const advert = act(async () => { await api("advert", { flood: true }); toast("An
 function pageLog(root) {
   if (S.to && !find(S.to)) S.to = "";
   S.to ||= S.meta.channels[0]?.conv || S.meta.contacts.find(writable)?.conv || "";
-  const search = h("input", { type: "search", value: S.q, "aria-label": "Nachrichten suchen", placeholder: "Suchen", style: "width:230px;margin-left:auto", oninput: e => { S.q = e.target.value; S.limit = 300; drawLog(); } });
+  const search = h("input", { type: "search", value: S.q, "aria-label": "Nachrichten suchen", placeholder: "Suchen", style: "width:200px", oninput: e => { S.q = e.target.value; S.limit = 300; drawLog(); } });
   const input = h("input", { id: "text", autocomplete: "off", value: S.draft }), left = h("span", { class: "left num", id: "left" }), btn = h("button", { class: "btn go", style: "min-height:44px;padding:0 26px" }, "Senden");
   const count = () => { S.draft = input.value; const c = find(S.to), max = 160 - (isCh(S.to) ? bytes(S.meta.settings.name) + 2 : 0), l = max - bytes(input.value.trim()); left.textContent = l; left.classList.toggle("over", l < 0); btn.disabled = !c || l < 0 || !input.value.trim(); };
   input.oninput = count;
   const to = h("select", { id: "to", onchange: e => { S.to = e.target.value; count(); } });
-  root.replaceChildren(h("div", { class: "bar" }, h("h1", { style: "margin-right:10px" }, dayName(Date.now() / 1000)), h("div", { id: "chips", style: "display:flex;flex-wrap:wrap;gap:8px" }), search),
+  root.replaceChildren(h("div", { class: "bar" }, h("h1", { style: "margin-right:10px" }, dayName(Date.now() / 1000)), h("div", { id: "chips", style: "display:flex;flex-wrap:wrap;gap:8px" }), h("div", { style: "margin-left:auto;display:flex;gap:8px" }, search, h("button", { class: "btn", id: "fbtn", onclick: () => { S.panel = !S.panel; drawFilters(); } }), h("button", { class: "btn", onclick: exportDialog }, "Exportieren"))),
+    h("div", { class: "bar", id: "filters", style: "padding-top:0" }),
     h("div", { class: "scroll", id: "logbox", style: "padding:0 20px" }),
     h("form", { class: "compose", onsubmit: act(async () => {
       if (btn.disabled) return;
       btn.disabled = true;
-      try { await api("send", { to: S.to, text: input.value.trim() }); input.value = ""; if (S.filter !== "all" && !inFilter({ conv: S.to }, S.filter)) S.filter = "all"; $("#logbox").scrollTop = 0; } finally { count(); }
+      try { await api("send", { to: S.to, text: input.value.trim() }); input.value = ""; if (S.filter !== "all" && !inFilter({ conv: S.to }, S.filter)) S.filter = "all"; if (S.desc && S.sort === "time") $("#logbox").scrollTop = 0; if (S.q.trim() || filters().length) toast("Gesendet. Durch Suche oder Filter ist die Nachricht vielleicht ausgeblendet."); } finally { count(); }
     }) }, h("label", {}, "An", to), h("label", {}, "Nachricht", input), left, btn));
   S.recount = count;
-  drawBar(); drawTo(); drawLog();
+  shown.filters = undefined;
+  drawBar(); drawTo(); drawFilters(); drawLog();
   input.focus({ preventScroll: true });
 }
 function drawTo() {
@@ -422,34 +442,116 @@ function drawBar() {
   const data = f.map(([id, n]) => [id, n, S.filter === id ? 0 : unread(id)]), box = $("#chips");
   if (changed("chips", box, [data, S.filter])) box.replaceChildren(...data.map(([id, n, u]) => h("button", { class: "chip", "aria-pressed": String(S.filter === id), onclick: () => { S.filter = id; S.fresh.clear(); S.limit = 300; if (id !== "all" && id !== "direct") answer(id); $("#logbox").scrollTop = 0; drawBar(); drawLog(); seen(); drawTop(); } }, n, u > 0 && h("span", { class: "pill" }, u))));
 }
+// ---- Filter and sort ----
+const RANGES = { all: "Gesamte Zeit", today: "Heute", 1: "Letzte 24 Stunden", 7: "Letzte 7 Tage", 30: "Letzte 30 Tage", own: "Eigener Zeitraum" };
+const WAYS = { direct: "Direkt", rep: "Über Repeater", fixed: "Bekannter Weg", lan: "Über Netzwerk", out: "Eigene (gesendet)" };
+const day = v => v.replace(/^(\d+)-(\d+)-(\d+)T(.*)$/, "$3.$2.$1 $4");
+function span() {
+  const now = Date.now() / 1000;
+  if (S.range === "all") return [0, Infinity];
+  if (S.range === "today") return [new Date().setHours(0, 0, 0, 0) / 1000, Infinity];
+  if (S.range === "own") return [S.from ? new Date(S.from) / 1000 : 0, S.until ? new Date(S.until) / 1000 + 60 : Infinity];
+  return [now - S.range * 86400, Infinity];
+}
+// Active filters besides channel and search, in words.
+function filters() {
+  const f = [];
+  if (S.range === "own" ? S.from || S.until : S.range !== "all") f.push("Zeit: " + (S.range === "own" ? [S.from && "ab " + day(S.from), S.until && "bis " + day(S.until)].filter(Boolean).join(" ") : RANGES[S.range]));
+  if (S.station) f.push("Station: " + (S.station === "me" ? S.meta.settings.name : S.station.slice(2)));
+  if (S.way) f.push("Weg: " + wayLabel(S.way));
+  return f;
+}
+const wayLabel = w => WAYS[w] || "Über " + (find(w.slice(3)) ? label(w.slice(3)) : lookup(w.slice(5)).name);
+const viaIds = m => m.out ? [] : (m.path || []).map(p => resolve(p).id);
+function byWay(m) {
+  if (!S.way) return true;
+  if (S.way === "out") return m.out;
+  if (m.out) return false;
+  return S.way === "direct" ? m.hops === 0 : S.way === "rep" ? m.hops > 0 : S.way === "fixed" ? m.hops === -1 : S.way === "lan" ? m.link === "LAN" : viaIds(m).includes(S.way.slice(3));
+}
+const collator = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
+const SORT = {
+  time: m => m.time, station: m => m.out ? S.meta.settings.name : person(m) || m.sender || "Unbekannt",
+  channel: m => isCh(m.conv) ? name(m.conv) || "Entfernter Kanal" : "Direkt",
+  way: m => m.out ? 200 : m.hops < 0 ? 100 : m.hops       // direct, then by number of repeaters, unknown, own messages
+};
+const SORTNAME = { time: "Zeit", station: "Station", channel: "Kanal", way: "Weg" };
+// All messages of the current view in their order; the table shows the first ones, exports take all.
+function view() {
+  const q = S.q.trim().toLowerCase(), [from, until] = span(), key = SORT[S.sort], sign = S.desc ? -1 : 1;
+  return [...S.msgs.values()].filter(m => inFilter(m, S.filter) && m.time >= from && m.time < until && (!S.station || (m.out ? S.station === "me" : S.station === "s:" + m.sender)) && byWay(m)
+      && (!q || (m.sender + "\n" + (person(m) || "") + "\n" + m.text).toLowerCase().includes(q)))
+    .map(m => [key(m), m]).sort(([a, x], [b, y]) => sign * (typeof a === "number" ? a - b : collator.compare(a, b)) || (S.sort === "time" ? sign * (x.id - y.id) : (S.sort === "way" ? sign * collator.compare(viaIds(x).join(), viaIds(y).join()) : 0) || y.id - x.id)).map(x => x[1]);
+}
+function sortBy(k) { if (S.sort === k) S.desc = !S.desc; else { S.sort = k; S.desc = k === "time"; } S.limit = 300; drawLog(); $("#logbox").scrollTop = 0; }
+function refilter() { S.limit = 300; S.fresh.clear(); $("#logbox").scrollTop = 0; drawFilters(); drawLog(); seen(); drawBar(); drawTop(); }
+function drawFilters() {
+  const box = $("#filters"), f = filters(), btn = $("#fbtn");
+  btn.textContent = f.length ? "Filter (" + f.length + ")" : "Filter";
+  btn.setAttribute("aria-expanded", String(S.panel || f.length > 0));
+  box.hidden = !S.panel && !f.length;
+  if (box.hidden) return;
+  const reset = $("#f-reset");
+  if (reset) reset.hidden = !f.length;
+  const stations = new Map(), reps = new Map();
+  for (const m of S.msgs.values()) {
+    if (m.out) stations.set("me", S.meta.settings.name + " (eigene)"); else stations.set("s:" + m.sender, person(m) ? person(m) + " (" + m.sender + ")" : m.sender || "Unbekannt");
+    if (!m.out) for (const p of m.path || []) { const r = resolve(p); reps.set("id:" + r.id, r.name); }
+  }
+  if (S.station && !stations.has(S.station)) stations.set(S.station, S.station.slice(2));
+  if (S.way.startsWith("id:") && !reps.has(S.way)) reps.set(S.way, wayLabel(S.way).slice(5));
+  const sorted = x => [...x].sort((a, b) => collator.compare(a[1], b[1])), st = sorted(stations), rp = sorted(reps);
+  if (!changed("filters", box, [st, rp, S.range, S.station, S.way])) return;
+  const pick = (t, id, k, kids) => h("label", { style: "display:flex;gap:8px;align-items:center" }, t, h("select", { id, style: "width:auto;max-width:240px", onchange: e => { S[k] = e.target.value; refilter(); } }, kids));
+  const when = (t, k) => h("label", { style: "display:flex;gap:8px;align-items:center" }, t, h("input", { type: "datetime-local", style: "width:auto", value: S[k], onchange: e => { S[k] = e.target.value; refilter(); } }));
+  put(box, pick("Zeit", "f-time", "range", ["all", "today", "1", "7", "30", "own"].map(v => opt(v, RANGES[v], S.range))), S.range === "own" && [when("von", "from"), when("bis", "until")],
+    pick("Station", "f-station", "station", [opt("", "Alle", S.station), st.map(([v, t]) => opt(v, t, S.station))]),
+    pick("Weg", "f-way", "way", [opt("", "Alle", S.way), Object.entries(WAYS).map(([v, t]) => opt(v, t, S.way)), rp.length > 0 && h("optgroup", { label: "Über bestimmten Repeater" }, rp.map(([v, t]) => opt(v, t, S.way)))].filter(Boolean)),
+    h("button", { class: "btn", type: "button", id: "f-reset", hidden: !f.length, onclick: () => { Object.assign(S, { range: "all", from: "", until: "", station: "", way: "" }); refilter(); } }, "Filter zurücksetzen"));
+}
+// ---- Export, see export.js ----
+function loadExport() { return loadExport.done ||= new Promise((ok, no) => document.head.append(h("script", { src: "/export.js", onload: ok, onerror: () => { loadExport.done = null; no(new Error("Der Export lässt sich nicht laden")); } }))); }
+const busy = (b, f) => act(async () => { const t = b.textContent; b.disabled = true; b.textContent = "Wird erstellt …"; try { await loadExport(); await f(); } finally { b.disabled = false; b.textContent = t; } });
+function exportDialog() {
+  const list = view(), what = S.filter === "all" ? "" : "Kanal: " + (S.filter === "direct" ? "Direktnachrichten" : label(S.filter));
+  const f = [what, ...filters(), S.q.trim() && "Suche: " + S.q.trim()].filter(Boolean), dir = S.sort === "time" ? (S.desc ? "neueste zuerst" : "älteste zuerst") : S.desc ? "absteigend" : "aufsteigend";
+  const info = [plural(list.length, "Nachricht", "Nachrichten") + ", sortiert nach " + SORTNAME[S.sort] + ", " + dir, f.length ? "Auswahl: " + f.join("; ") : "Auswahl: alle Nachrichten"];
+  const pdf = h("button", { class: "btn go", disabled: !list.length }, "Als PDF"), csv = h("button", { class: "btn go", disabled: !list.length }, "Als CSV");
+  pdf.onclick = busy(pdf, async () => { await exportListPdf(list, info); close(); });
+  csv.onclick = busy(csv, async () => { exportCsv(list); close(); });
+  dialog("Funkbuch exportieren", info.map(t => h("p", { style: "margin-bottom:6px;overflow-wrap:anywhere" }, t)), h("p", { class: "note" }, "Exportiert wird die aktuelle Ansicht mit allen passenden Nachrichten, auch wenn die Tabelle nur einen Teil davon anzeigt. CSV lässt sich in Excel öffnen und enthält zusätzliche Spalten."), h("div", { class: "acts" }, pdf, csv, cancel("Abbrechen")));
+}
+
 function drawLog() {
   const box = $("#logbox"), q = S.q.trim().toLowerCase(), me = S.meta.settings.name;
-  const list = [...S.msgs.values()].filter(m => inFilter(m, S.filter) && (!q || (m.sender + "\n" + (person(m) || "") + "\n" + m.text).toLowerCase().includes(q))).sort((a, b) => b.id - a.id);
-  const rows = list.slice(0, S.limit).map(m => ({ id: m.id, day: dayName(m.time), t: time(m.time), who: m.out ? me : m.sender || "Unbekannt", alias: m.out ? "" : person(m) || "", conv: m.conv, ch: isCh(m.conv) ? name(m.conv) || "Entfernter Kanal" : m.out ? "Direkt an " + (label(m.conv) || "?") : "Direkt",
+  const list = view(), byTime = S.sort === "time", narrow = q || filters().length;
+  const rows = list.slice(0, S.limit).map(m => ({ id: m.id, day: dayName(m.time), t: byTime ? time(m.time) : stamp(m.time), who: m.out ? me : m.sender || "Unbekannt", alias: m.out ? "" : person(m) || "", conv: m.conv, ch: isCh(m.conv) ? name(m.conv) || "Entfernter Kanal" : m.out ? "Direkt an " + (label(m.conv) || "?") : "Direkt",
     text: m.text, way: m.out ? OUT[m.status] : wayText(m.path, m.hops), bad: m.status === "failed", snr: m.out ? "" : signal(m, m.link), fwd: fwdLines(m), out: m.out, fresh: S.fresh.has(m.id) }));
-  if (!changed("log", box, [rows, list.length > S.limit])) return;
-  if (!rows.length) return put(box, h("div", { style: "padding:48px 0;max-width:520px" }, h("h2", {}, q ? "Nichts gefunden" : "Noch keine Nachrichten"), h("p", { class: "soft", style: "margin:8px 0 16px" }, q ? "Keine Nachricht in dieser Auswahl enthält den gesuchten Text." : "Kündige dich an, damit andere MeshCore-Geräte dich sehen, oder schreib unten die erste Nachricht."), !q && h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")));
+  if (!changed("log", box, [rows, list.length > S.limit, S.sort, S.desc])) return;
+  if (!rows.length) return put(box, h("div", { style: "padding:48px 0;max-width:520px" }, h("h2", {}, narrow ? "Nichts gefunden" : "Noch keine Nachrichten"), h("p", { class: "soft", style: "margin:8px 0 16px" }, narrow ? "Keine Nachricht passt zu dieser Auswahl. Ändere Suche oder Filter." : "Kündige dich an, damit andere MeshCore-Geräte dich sehen, oder schreib unten die erste Nachricht."), !narrow && h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")));
   const old = box.scrollHeight, top = box.scrollTop, today = dayName(Date.now() / 1000), body = [];
-  let day = today;
+  let day = byTime && S.desc ? today : "";
   for (const r of rows) {
-    if (r.day !== day) body.push(h("tr", { class: "day" }, h("td", { colSpan: 7 }, day = r.day)));
+    if (byTime && r.day !== day) body.push(h("tr", { class: "day" }, h("td", { colSpan: 7 }, day = r.day)));
     body.push(h("tr", { class: (r.out ? "own" : "") + (r.fresh ? " new" : "") }, h("th", { scope: "row", class: "num soft", style: "font-weight:400" }, r.t), h("td", {}, r.alias ? [h("strong", {}, r.alias), h("div", { class: "soft", style: "font-size:14px" }, r.who)] : h("strong", {}, r.who)),
       h("td", {}, h("button", { class: "plain", title: "Hierher schreiben", onclick: () => answer(r.conv) }, r.ch)), h("td", { class: "t" }, h("button", { class: "plain", style: "white-space:pre-wrap", title: "Einzelheiten", onclick: () => messageDialog(r.id) }, r.text)),
       h("td", { class: r.bad ? "err" : "soft" }, r.way), h("td", { class: "soft num" }, r.snr), h("td", {}, r.fwd.map(([t, c]) => h("div", { class: c }, t)))));
   }
-  put(box, h("table", { id: "log" }, h("thead", {}, h("tr", {}, [["Zeit", 6], ["Station", 13], ["Kanal", 13], ["Nachricht", 37], ["Weg", 12], ["Empfang", 8], ["Weitergeleitet", 11]].map(([t, w]) => h("th", { scope: "col", style: "width:" + w + "%" }, t)))), h("tbody", {}, body)),
-    list.length > S.limit && h("button", { class: "btn", style: "margin:16px 0", onclick: () => { S.limit += 300; drawLog(); } }, "Ältere anzeigen"));
-  if (top > 4) box.scrollTop = top + (box.scrollHeight - old);   // keep the reading position when rows arrive on top
+  put(box, h("table", { id: "log" }, h("thead", {}, h("tr", {}, [["Zeit", byTime ? 7 : 10, "time"], ["Station", 13, "station"], ["Kanal", 13, "channel"], ["Nachricht", byTime ? 36 : 33], ["Weg", 12, "way"], ["Empfang", 8], ["Weitergeleitet", 11]].map(([t, w, k]) => h("th", { scope: "col", style: "width:" + w + "%", "aria-sort": k ? (S.sort === k ? (S.desc ? "descending" : "ascending") : "none") : undefined }, k ? h("button", { class: "plain sort", title: "Nach " + t + " sortieren", onclick: () => sortBy(k) }, t, h("span", { "aria-hidden": "true" }, S.sort === k ? (S.desc ? " ▼" : " ▲") : " ↕")) : t)))), h("tbody", {}, body)),
+    list.length > S.limit && h("button", { class: "btn", style: "margin:16px 0", onclick: () => { S.limit += 300; drawLog(); } }, "Weitere anzeigen"));
+  if (top > 4 && byTime && S.desc) box.scrollTop = top + (box.scrollHeight - old);   // keep the reading position when rows arrive on top
 }
 function messageDialog(id) {
   const m = S.msgs.get(id), row = (a, b) => b ? [h("dt", {}, a), h("dd", {}, b)] : [];
+  const pdf = h("button", { class: "btn" }, "Als PDF");
+  pdf.onclick = busy(pdf, () => exportMessagePdf(S.msgs.get(id)));
   const known = !m.out && isCh(m.conv) ? S.meta.contacts.filter(c => c.name === m.sender) : [];
   dialog(m.out ? "Deine Nachricht" : "Nachricht von " + (person(m) ? person(m) + " (" + m.sender + ")" : m.sender || "Unbekannt"), h("p", { style: "white-space:pre-wrap;font-size:17px;overflow-wrap:anywhere" }, m.text),
     h("dl", {}, row(isCh(m.conv) ? "Kanal" : "Kontakt", label(m.conv) || "entfernt"), row(m.out ? "Gesendet" : "Empfangen", dayName(m.time) + ", " + time(m.time)), !m.out && row("Uhr des Absenders", dayName(m.sender_time) + ", " + time(m.sender_time)),
       m.out && row("Status", OUT[m.status]), !m.out && row("Weg", m.path?.length ? [m.sender || "Absender", ...m.path.map(p => resolve(p).name), "du"].join(", ") : wayText(m.path, m.hops)), !m.out && row("Verbindung", linkName(m.link)),
       m.snr !== undefined && row("Empfang", "SNR " + de(m.snr) + " dB, RSSI " + de(m.rssi, 0) + " dBm"), (m.fwd || []).map(f => row("Weitergeleitet", fwdText(f) + (f.kind === "mail" && f.target ? ", an " + f.target : "")))),
     !m.out && isCh(m.conv) && h("p", { class: "note" }, "Namen in Kanälen sind frei wählbar und nicht geprüft."),
-    h("div", { class: "acts" }, !m.out && find(m.conv) && h("button", { class: "btn go", onclick: () => { close(); answer(m.conv); } }, "Antworten"), known.length === 1 && writable(known[0]) && h("button", { class: "btn", onclick: () => { close(); answer(known[0].conv); } }, "Direkt an " + m.sender), copyBtn(m.text, "Text kopieren"), cancel()));
+    h("div", { class: "acts" }, !m.out && find(m.conv) && h("button", { class: "btn go", onclick: () => { close(); answer(m.conv); } }, "Antworten"), known.length === 1 && writable(known[0]) && h("button", { class: "btn", onclick: () => { close(); answer(known[0].conv); } }, "Direkt an " + m.sender), pdf, copyBtn(m.text, "Text kopieren"), cancel()));
 }
 
 // ---- Network map ----

@@ -126,6 +126,12 @@ git merge upstream/main
 
 Eigene Änderungen möglichst in `host/` halten, dann bleiben Konflikte selten.
 
+## Funkbuch exportieren
+
+Die Tabelle lässt sich nach Zeit, Station, Kanal und Weg filtern und sortieren. „Exportieren“ speichert genau diese Auswahl als
+PDF oder CSV (Semikolon, UTF-8 mit BOM), einzelne Nachrichten gehen als PDF mit allen Angaben. Beides entsteht in der Oberfläche
+(`ui/export.js`), ohne Internet. Emojis und nicht lateinische Schriften stehen im PDF als Bild und sind dort nicht durchsuchbar.
+
 ## Netzkarte
 
 Jeder Kontakt merkt sich, über welche Repeater er zuletzt gehört wurde. Pakete enthalten davon nur die ersten Bytes der
