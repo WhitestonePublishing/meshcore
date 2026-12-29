@@ -68,7 +68,7 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
     _contacts_dirty = true;
     _meta_rev = ++_rev;
   };
-  _mesh->on_packet = [this](const PacketLog& p) { _packets.push_back(p); if (_packets.size() > 200) _packets.pop_front(); };
+  _mesh->on_packet = [this](const PacketLog& p) { _packets.push_back(p); if (_packets.size() > 10000) _packets.pop_front(); };
 
   json id = readJson(dir / "identity.json");
   mesh::LocalIdentity self;
@@ -501,15 +501,15 @@ json Node::updates(uint64_t since) {
   return r;
 }
 
-json Node::packets() {
+json Node::packets(bool all) {
   std::lock_guard<std::recursive_mutex> l(_m);
   auto a = json::array();
-  for (auto it = _packets.rbegin(); it != _packets.rend(); ++it) {
+  for (auto it = _packets.rbegin(); it != _packets.rend() && (all || a.size() < 200); ++it) {
     json j = { {"time", it->time}, {"dir", it->dir}, {"link", it->link}, {"type", it->type}, {"route", it->route}, {"len", it->len}, {"hops", it->hops} };
     if (it->has_signal) { j["snr"] = it->snr; j["rssi"] = it->rssi; }
     a.push_back(j);
   }
-  return { {"packets", a}, {"sent", _mesh->getNumSentFlood() + _mesh->getNumSentDirect()}, {"received", _mesh->getNumRecvFlood() + _mesh->getNumRecvDirect()},
+  return { {"packets", a}, {"total", _packets.size()}, {"sent", _mesh->getNumSentFlood() + _mesh->getNumSentDirect()}, {"received", _mesh->getNumRecvFlood() + _mesh->getNumRecvDirect()},
            {"tx_air_ms", _mesh->getTotalAirTime()}, {"tx_budget_ms", _mesh->getRemainingTxBudget()} };
 }
 
@@ -966,7 +966,7 @@ Mail Node::composeMail(const Message& m) {
     }
   }
   if (!direct) b += "\r\nDer Absendername in Kanälen ist frei wählbar und nicht geprüft.";
-  b += "\r\nWeitergeleitet von MeshCore Node \"" + _cfg["name"].get<std::string>() + "\".\r\n";
+  b += "\r\nWeitergeleitet von MeshCore Hub \"" + _cfg["name"].get<std::string>() + "\".\r\n";
   return out;
 }
 
@@ -1079,7 +1079,7 @@ void Node::testMail(const json& q) {
   m.time = (uint32_t) time(nullptr);
   m.id = "meshcore.test." + toHex(r, 8);
   m.subject = "[MeshCore] Testnachricht";
-  m.body = "Der Mailversand von MeshCore Node \"" + _cfg["name"].get<std::string>() + "\" funktioniert.\r\n";
+  m.body = "Der Mailversand von MeshCore Hub \"" + _cfg["name"].get<std::string>() + "\" funktioniert.\r\n";
   _mailer.send(mailAccount(to), m, [this, to](MailResult res, const std::string& error) {
     std::lock_guard<std::recursive_mutex> l(_m);
     _mail_testing = false;

@@ -139,7 +139,7 @@ void Mailer::run() {
 #ifdef _WIN32
 std::string protectSecret(const std::string& secret) {
   DATA_BLOB in{ (DWORD) secret.size(), (BYTE*) secret.data() }, out{};
-  if (!CryptProtectData(&in, L"MeshCore Node", NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out)) throw UserError("Das Passwort konnte nicht verschlüsselt werden");
+  if (!CryptProtectData(&in, L"MeshCore Hub", NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out)) throw UserError("Das Passwort konnte nicht verschlüsselt werden");
   std::string s = "dpapi:" + toHex(out.pbData, out.cbData);
   LocalFree(out.pbData);
   return s;

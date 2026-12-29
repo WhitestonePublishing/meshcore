@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
-project(meshcore_node CXX C)
+# The program version is the topmost entry of the version history, see tools/release.py.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md VERSIONS REGEX "^## [0-9]+[.][0-9]+[.][0-9]+ ")
+list(GET VERSIONS 0 HUB_VERSION)
+string(REGEX REPLACE "^## ([0-9.]+) .*" "\\1" HUB_VERSION "${HUB_VERSION}")
+project(meshcore_hub VERSION ${HUB_VERSION} LANGUAGES CXX C)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS CHANGELOG.md)
+message(STATUS "MeshCore Hub ${PROJECT_VERSION}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,7 +25,7 @@ set(UI_HEADER ${CMAKE_CURRENT_BINARY_DIR}/ui_files.h)
 file(GLOB UI_FILES ${CMAKE_CURRENT_SOURCE_DIR}/ui/*)
 add_custom_command(OUTPUT ${UI_HEADER}
   COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_CURRENT_SOURCE_DIR}/ui -DOUT=${UI_HEADER} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake
-  DEPENDS ${UI_FILES} cmake/embed.cmake)
+  DEPENDS ${UI_FILES} CHANGELOG.md cmake/embed.cmake)
 
 # The MeshCore core is compiled from the unmodified sources in ../src.
 add_library(meshcore STATIC
@@ -31,26 +37,27 @@ target_include_directories(meshcore PUBLIC shim ${CORE}/src ${CORE}/lib/ed25519 
 target_compile_definitions(meshcore PUBLIC MAX_CONTACTS=1000 MAX_GROUP_CHANNELS=40)
 target_compile_options(meshcore PRIVATE -w)
 
-add_executable(meshcore-node
+add_executable(meshcore-hub
   src/main.cpp src/Node.cpp src/HostMesh.cpp src/HostRadio.cpp src/LanLink.cpp src/KissLink.cpp src/SerialPort.cpp src/Webhook.cpp src/Mailer.cpp src/TlsSocket.cpp ${UI_HEADER})
-target_include_directories(meshcore-node PRIVATE src third_party ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(meshcore-node PRIVATE meshcore)
+target_include_directories(meshcore-hub PRIVATE src third_party ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(meshcore-hub PRIVATE meshcore)
+configure_file(cmake/version.h.in version.h)
 
 if(WIN32)
   enable_language(RC)
-  target_sources(meshcore-node PRIVATE src/app.rc)
-  target_include_directories(meshcore-node PRIVATE ui)
+  target_sources(meshcore-hub PRIVATE src/app.rc)
+  target_include_directories(meshcore-hub PRIVATE ui)
   target_compile_definitions(meshcore PUBLIC _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(meshcore PUBLIC bcrypt)
   # Static runtime: the result is a single .exe without extra DLLs.
-  target_link_libraries(meshcore-node PRIVATE ws2_32 secur32 crypt32 winhttp setupapi shell32 -static)
+  target_link_libraries(meshcore-hub PRIVATE ws2_32 secur32 crypt32 winhttp setupapi shell32 -static)
 else()
   find_package(Threads REQUIRED)
-  target_link_libraries(meshcore-node PRIVATE Threads::Threads)
+  target_link_libraries(meshcore-hub PRIVATE Threads::Threads)
   find_package(OpenSSL)       # only for sending mail
   if(OPENSSL_FOUND)
-    target_compile_definitions(meshcore-node PRIVATE HAVE_OPENSSL)
-    target_link_libraries(meshcore-node PRIVATE OpenSSL::SSL)
+    target_compile_definitions(meshcore-hub PRIVATE HAVE_OPENSSL)
+    target_link_libraries(meshcore-hub PRIVATE OpenSSL::SSL)
   endif()
 endif()
 

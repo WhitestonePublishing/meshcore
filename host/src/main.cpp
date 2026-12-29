@@ -8,6 +8,7 @@
 #include <iostream>
 #include "Node.h"
 #include "ui_files.h"
+#include "version.h"
 
 namespace fs = std::filesystem;
 static std::atomic<bool> g_stop{ false };
@@ -19,9 +20,9 @@ static BOOL WINAPI onConsole(DWORD) {
   for (int i = 0; i < 40 && !g_done; i++) Sleep(100);     // closing the window kills us once this returns
   return TRUE;
 }
-static fs::path defaultDir() {
+static fs::path defaultDir(bool old = false) {
   const wchar_t* a = _wgetenv(L"APPDATA");
-  return fs::path(a ? a : L".") / L"MeshCore Node";
+  return fs::path(a ? a : L".") / (old ? L"MeshCore Node" : L"MeshCore Hub");
 }
 static fs::path programDir() {
   wchar_t p[1024];
@@ -36,12 +37,12 @@ static void openUi(const std::string& url) {
 static void fatal(const std::string& text) {
   std::cerr << text << std::endl;
   wchar_t w[1024];
-  if (MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, w, 1024) > 0 && !getenv("MESHCORE_NO_DIALOG")) MessageBoxW(NULL, w, L"MeshCore Node", MB_ICONERROR);
+  if (MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, w, 1024) > 0 && !getenv("MESHCORE_NO_DIALOG")) MessageBoxW(NULL, w, L"MeshCore Hub", MB_ICONERROR);
 }
 #else
-static fs::path defaultDir() {
+static fs::path defaultDir(bool old = false) {
   const char* h = getenv("HOME");
-  return fs::path(h ? h : ".") / ".meshcore-node";
+  return fs::path(h ? h : ".") / (old ? ".meshcore-node" : ".meshcore-hub");
 }
 static fs::path programDir() { return "."; }
 static void openUi(const std::string&) {}
@@ -55,6 +56,18 @@ static std::string origin(const std::string& url) {
   bool ok = url.rfind("https://", 0) == 0 && p != std::string::npos
          && o.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:/") == std::string::npos;
   return ok ? o : "";
+}
+
+// The program was called "MeshCore Node" until 1.6: take its data over once.
+static fs::path adoptOldData() {
+  const fs::path dir = defaultDir(), old = defaultDir(true);
+  std::error_code ec;
+  if (fs::exists(dir / "identity.json", ec) || !fs::exists(old / "identity.json", ec)) return dir;
+  fs::remove(dir, ec);              // only succeeds if it is empty
+  fs::rename(old, dir, ec);
+  if (!ec) return dir;
+  std::cerr << "Der Datenordner lässt sich nicht umbenennen und bleibt unter dem alten Namen." << std::endl;
+  return old;
 }
 
 static void serve(httplib::Server& s, Node& node, int port) {
@@ -104,7 +117,8 @@ static void serve(httplib::Server& s, Node& node, int port) {
     }));
   };
   get("/api/updates", [&](const Request& q) { return node.updates(strtoull(q.get_param_value("since").c_str(), nullptr, 10)); });
-  get("/api/packets", [&](const Request&) { return node.packets(); });
+  get("/api/packets", [&](const Request& q) { return node.packets(q.has_param("all")); });
+  get("/api/version", [](const Request&) { return json{ {"version", HUB_VERSION} }; });
   get("/api/ports", [](const Request&) { return SerialPort::list(); });
   get("/api/card", [&](const Request&) { return node.card(); });
   post("/api/send", [&](const json& j) { return node.send(j); });
@@ -127,14 +141,15 @@ static void serve(httplib::Server& s, Node& node, int port) {
 int main(int argc, char** argv) {
   int port = 8095;
   bool browser = true;
-  fs::path dir = defaultDir();
+  fs::path dir;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
     if (a == "--port" && i + 1 < argc) port = atoi(argv[++i]);
     else if (a == "--data" && i + 1 < argc) dir = fs::path(argv[++i]);
     else if (a == "--no-browser") browser = false;
+    else if (a == "--version") { std::cout << HUB_VERSION << std::endl; return 0; }
     else {
-      std::cout << "meshcore-node [--port 8095] [--data ORDNER] [--no-browser]\n";
+      std::cout << "meshcore-hub [--port 8095] [--data ORDNER] [--no-browser] [--version]\n";
       return a == "--help" ? 0 : 1;
     }
   }
@@ -165,17 +180,23 @@ int main(int argc, char** argv) {
       c.set_read_timeout(2);
       auto r = c.Get("/api/card");
       if (r && r->status == 200 && r->body.find("meshcore://") != std::string::npos) {
-        std::cout << "MeshCore Node läuft bereits: " << url << std::endl;
+        auto v = c.Get("/api/version");
+        if (!v || v->body.find("\"" HUB_VERSION "\"") == std::string::npos) {
+          fatal("Eine andere Version des Programms läuft noch. Schließe zuerst ihr Konsolenfenster und starte MeshCore Hub dann erneut.");
+          return 1;
+        }
+        std::cout << "MeshCore Hub läuft bereits: " << url << std::endl;
         if (browser) openUi(url);
         return 0;
       }
       fatal("Port " + std::to_string(port) + " ist belegt. Starte das Programm mit --port und einer anderen Nummer.");
       return 1;
     }
+    if (dir.empty()) dir = adoptOldData();
     Node node(dir, programDir() / "mail-voreinstellung.json");
     serve(server, node, port);
     std::thread web([&] { server.listen_after_bind(); });
-    std::cout << "MeshCore Node läuft: " << url << "\nZum Beenden dieses Fenster schließen." << std::endl;
+    std::cout << "MeshCore Hub " HUB_VERSION " läuft: " << url << "\nZum Beenden dieses Fenster schließen." << std::endl;
     if (browser) openUi(url);
     try {
       while (!g_stop) {

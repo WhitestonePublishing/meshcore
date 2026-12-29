@@ -2,7 +2,7 @@
 set(FILES "/|index.html|text/html" "/archivo.woff2|archivo.woff2|font/woff2" "/logo.webp|logo.webp|image/webp"
           "/mark.webp|mark.webp|image/webp" "/favicon.png|favicon.png|image/png"
           "/leaflet.js|leaflet.js|text/javascript" "/leaflet.css|leaflet.css|text/css"
-          "/export.js|export.js|text/javascript" "/jspdf.js|jspdf.js|text/javascript"
+          "/changelog.md|../CHANGELOG.md|text/markdown" "/export.js|export.js|text/javascript" "/jspdf.js|jspdf.js|text/javascript"
           "/pdf-regular.ttf|pdf-regular.ttf|font/ttf" "/pdf-bold.ttf|pdf-bold.ttf|font/ttf")
 set(data "")
 set(table "")

@@ -1,4 +1,4 @@
-name: PC Node
+name: MeshCore Hub
 
 on:
   push:
@@ -12,6 +12,17 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Version counted up?
+        env:
+          BASE: ${{ github.event.before || github.event.pull_request.base.sha || 'HEAD' }}
+        run: python3 host/tools/release.py --check "$BASE"
+
   windows:
     runs-on: windows-latest
     steps:
@@ -20,7 +31,7 @@ jobs:
         run: |
           cmake -S host -B build -G "MinGW Makefiles" -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
           cmake --build build --parallel 4
-          strip build/meshcore-node.exe
+          strip build/meshcore-hub.exe
       - name: Test two nodes over LAN
         timeout-minutes: 10
         env:
@@ -31,11 +42,11 @@ jobs:
           python -c "import sys; sys.path.insert(0, 'host/tests'); import smtp_server; print(*smtp_server.make_cert(), sep='\n')" | Set-Content cert.txt
           $crt, $key = Get-Content cert.txt
           Import-Certificate -FilePath $crt -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-          python host/tests/integration.py build\meshcore-node.exe --smtp $crt $key
+          python host/tests/integration.py build\meshcore-hub.exe --smtp $crt $key
       - uses: actions/upload-artifact@v4
         with:
-          name: meshcore-node-windows
-          path: build/meshcore-node.exe
+          name: meshcore-hub-windows
+          path: build/meshcore-hub.exe
 
   linux:
     runs-on: ubuntu-latest
@@ -49,13 +60,13 @@ jobs:
         timeout-minutes: 10
         run: |
           { read CRT; read KEY; } < <(python3 -c "import sys; sys.path.insert(0, 'host/tests'); import smtp_server; print(*smtp_server.make_cert(), sep='\n')")
-          SSL_CERT_FILE=$CRT python3 host/tests/integration.py build/meshcore-node --smtp $CRT $KEY
+          SSL_CERT_FILE=$CRT python3 host/tests/integration.py build/meshcore-hub --smtp $CRT $KEY
       - name: Test over simulated KISS modems
         timeout-minutes: 10
         run: |
           build/kiss-sim /tmp/ma /tmp/mb &
           sleep 1
-          python3 host/tests/integration.py build/meshcore-node --kiss /tmp/ma /tmp/mb
+          python3 host/tests/integration.py build/meshcore-hub --kiss /tmp/ma /tmp/mb
 
   modem-firmware:
     runs-on: ubuntu-latest

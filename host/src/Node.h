@@ -19,7 +19,7 @@ public:
   void loop();
 
   json updates(uint64_t since);
-  json packets();
+  json packets(bool all);
   json send(const json& req);
   json advert(const json& req);
   json card();

@@ -1,6 +1,6 @@
-# MeshCore Node für Windows
+# MeshCore Hub für Windows
 
-MeshCore Node macht den PC zu einem vollwertigen MeshCore-Teilnehmer. Der Original-Kern aus `../src` läuft unverändert
+MeshCore Hub macht den PC zu einem vollwertigen MeshCore-Teilnehmer. Der Original-Kern aus `../src` läuft unverändert
 im Programm. Statt eines Funkchips nutzt er austauschbare Verbindungen:
 
 - **Netzwerk:** Nodes im selben LAN finden sich per UDP-Multicast. Feste Gegenstellen sind zum Beispiel über VPN möglich.
@@ -12,17 +12,17 @@ Darstellung sind einstellbar.
 
 ## Starten
 
-`meshcore-node.exe` starten. Die Oberfläche öffnet sich unter <http://127.0.0.1:8095/>. Das Konsolenfenster muss offen
+`meshcore-hub.exe` starten. Die Oberfläche öffnet sich unter <http://127.0.0.1:8095/>. Das Konsolenfenster muss offen
 bleiben; wird es geschlossen, endet das Programm.
 
 | Option | Bedeutung |
 |---|---|
 | `--port 8095` | Port der Oberfläche |
-| `--data ORDNER` | Datenordner, Standard ist `%APPDATA%\MeshCore Node` |
+| `--data ORDNER` | Datenordner, Standard ist `%APPDATA%\MeshCore Hub` (bis 1.6 `MeshCore Node`, wird übernommen) |
 | `--no-browser` | Oberfläche nicht automatisch öffnen |
 
 Ein zweiter Node auf demselben PC braucht einen eigenen Port und einen eigenen Datenordner:
-`meshcore-node.exe --port 8096 --data C:\Temp\node2`
+`meshcore-hub.exe --port 8096 --data C:\Temp\node2`
 
 Im Datenordner liegt `identity.json` mit dem **privaten Schlüssel** des Knotens. Diese Datei sichern und nie weitergeben.
 Schlüssel und Nachrichtenverlauf sind dort nicht verschlüsselt.
@@ -32,7 +32,7 @@ Schlüssel und Nachrichtenverlauf sind dort nicht verschlüsselt.
 Die Modem-Firmware ersetzt die bisherige Firmware. Das Gerät arbeitet danach nur noch als Modem für den PC, nicht mehr
 mit der Handy-App. Vorher Kontakte, Kanäle und Identität in der App sichern.
 
-1. Firmware bauen: `pio run -e WioTrackerL1_kiss_modem -t create_uf2`, oder die `.uf2` aus dem GitHub-Workflow „PC Node“ laden.
+1. Firmware bauen: `pio run -e WioTrackerL1_kiss_modem -t create_uf2`, oder die `.uf2` aus dem GitHub-Workflow „MeshCore Hub“ laden.
 2. Antenne anschließen. Nie ohne Antenne senden.
 3. Reset zweimal kurz hintereinander drücken. Ein USB-Laufwerk erscheint.
 4. Die `.uf2`-Datei auf das Laufwerk kopieren. Das Gerät startet neu.
@@ -102,8 +102,21 @@ cmake --build build --parallel
 
 Unter Linux für Windows: `cmake -S host -B build -DCMAKE_TOOLCHAIN_FILE=$PWD/host/cmake/mingw-w64.cmake`
 
-Tests: `python host/tests/integration.py build/meshcore-node.exe` startet zwei Nodes und prüft sie gegeneinander.
+Tests: `python host/tests/integration.py build/meshcore-hub.exe` startet zwei Nodes und prüft sie gegeneinander.
 Unter Linux läuft derselbe Test auch über zwei simulierte Funkmodems (`-DMESHCORE_TESTS=ON`), die den echten Firmware-Code benutzen.
+
+## Version
+
+Die Programmversion folgt dem Muster Major.Minor.Patch. Sie steht nur an einer Stelle: im obersten Eintrag von
+[CHANGELOG.md](CHANGELOG.md). Programm, Dateieigenschaften und Hilfe übernehmen sie von dort. Weiterzählen und Historie schreiben:
+
+```
+python host/tools/release.py patch "Fehler im Export behoben"
+python host/tools/release.py minor "Neue Funktion A" "Neue Funktion B"
+python host/tools/release.py major "Grundlegende Änderung"
+```
+
+Der GitHub-Workflow schlägt fehl, wenn das Programm geändert, die Version aber nicht weitergezählt wurde.
 
 ## Aufbau
 
@@ -131,6 +144,11 @@ Eigene Änderungen möglichst in `host/` halten, dann bleiben Konflikte selten.
 Die Tabelle lässt sich nach Zeit, Station, Kanal und Weg filtern und sortieren. „Exportieren“ speichert genau diese Auswahl als
 PDF oder CSV (Semikolon, UTF-8 mit BOM), einzelne Nachrichten gehen als PDF mit allen Angaben. Beides entsteht in der Oberfläche
 (`ui/export.js`), ohne Internet. Emojis und nicht lateinische Schriften stehen im PDF als Bild und sind dort nicht durchsuchbar.
+
+## Paketmonitor exportieren
+
+Das Programm behält die letzten 10.000 Pakete seit dem Start im Speicher. „Exportieren“ speichert sie als CSV oder als
+Excel-Datei mit echten Datums- und Zahlenwerten. `GET /api/packets?all=1` liefert sie als JSON.
 
 ## Netzkarte
 

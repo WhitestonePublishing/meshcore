@@ -1,4 +1,4 @@
-> **Whitestone Publishing fork.** This repository adds **MeshCore Node**, a Windows application that runs the MeshCore
+> **Whitestone Publishing fork.** This repository adds **MeshCore Hub**, a Windows application that runs the MeshCore
 > core directly on a PC, with a user interface, LAN links and message forwarding. See **[host/README.md](host/README.md)** (German).
 > Everything outside `host/` follows [meshcore-dev/MeshCore](https://github.com/meshcore-dev/MeshCore).
 

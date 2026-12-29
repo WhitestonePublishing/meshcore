@@ -1,5 +1,5 @@
 "use strict";
-// Export of the radio log as PDF and CSV. Loaded on first use, works without internet.
+// Export of the radio log (PDF, CSV) and the packet monitor (CSV, Excel). Loaded on first use, works without internet.
 // Shares the globals of index.html (S, name, resolve, ...).
 
 // ---- What is exported ----
@@ -38,7 +38,49 @@ function exportCsv(list) {
   const head = ["Nummer", "Datum", "Uhrzeit", "Richtung", "Station", "Anzeigename", "Kanal", "Nachricht", "Status", "Weg", "Anzahl Repeater", "Repeater", "Verbindung", "SNR (dB)", "RSSI (dBm)", "Uhr des Absenders", "Weitergeleitet"];
   const rows = list.map(m => [m.id, fullDate(m.time), fullTime(m.time), m.out ? "gesendet" : "empfangen", stationName(m), m.out ? "" : person(m) || "", convText(m), m.text, m.out ? OUT[m.status] : "", viaText(m),
     m.out || m.hops < 0 ? "" : m.hops, (m.path || []).map(withId).join(" > "), m.out ? "" : linkName(m.link), m.snr, m.rssi, m.out ? "" : fullDate(m.sender_time) + " " + fullTime(m.sender_time), (m.fwd || []).map(forwardText).join(" | ")]);
-  download(new Blob(["\ufeff" + [head, ...rows].map(r => r.map(csvCell).join(";")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), "Funkbuch_" + fileStamp() + ".csv");
+  saveCsv([head, ...rows], "Funkbuch_");
+}
+function saveCsv(rows, file) { download(new Blob(["\ufeff" + rows.map(r => r.map(csvCell).join(";")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), file + fileStamp() + ".csv"); }
+
+// ---- Packet monitor ----
+const PKT = [["Datum", 12], ["Uhrzeit", 11], ["Richtung", 13], ["Verbindung", 14], ["Typ", 13], ["Art", 12], ["Repeater", 11], ["Byte", 8], ["SNR (dB)", 11], ["RSSI (dBm)", 13]];
+const pktRow = k => [DIR[k.dir], k.link ? linkName(k.link) : "", k.type, k.route, k.hops, k.len, k.snr, k.rssi];
+const allPackets = async () => (await api("packets?all=1")).packets;
+async function exportPacketsCsv() { saveCsv([PKT.map(c => c[0]), ...(await allPackets()).map(k => [fullDate(k.time), fullTime(k.time), ...pktRow(k)])], "Paketmonitor_"); }
+async function exportPacketsXlsx() {
+  const rows = (await allPackets()).map(k => { const s = k.time - new Date(k.time * 1000).getTimezoneOffset() * 60, day = Math.floor(s / 86400); return [{ v: day + 25569, s: 2 }, { v: (s - day * 86400) / 86400, s: 3 }, ...pktRow(k)]; });
+  download(xlsx("Paketmonitor", PKT, rows), "Paketmonitor_" + fileStamp() + ".xlsx");
+}
+
+// ---- Excel: one sheet with a fixed header row and filters. An .xlsx file is a ZIP archive of XML files. ----
+function xlsx(title, cols, rows) {
+  const esc = t => String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const ref = (c, r) => String.fromCharCode(65 + c) + r, last = ref(cols.length - 1, rows.length + 1);       // up to 26 columns
+  const text = (t, at, s) => `<c r="${at}"${s ? ` s="${s}"` : ""} t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`;
+  const cell = (v, at) => v === undefined || v === null || v === "" ? "" : typeof v === "number" ? `<c r="${at}"><v>${v}</v></c>` : typeof v === "object" ? `<c r="${at}" s="${v.s}"><v>${v.v}</v></c>` : text(v, at);
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', M = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", O = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", R = "http://schemas.openxmlformats.org/package/2006/relationships", T = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  return zip([
+    ["[Content_Types].xml", X + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${T}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`],
+    ["_rels/.rels", X + `<Relationships xmlns="${R}"><Relationship Id="rId1" Type="${O}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml", X + `<workbook xmlns="${M}" xmlns:r="${O}"><sheets><sheet name="${esc(title)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${esc(title)}!$A$1:$${last[0]}$${rows.length + 1}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">${esc(title)}!$1:$1</definedName></definedNames></workbook>`],
+    ["xl/_rels/workbook.xml.rels", X + `<Relationships xmlns="${R}"><Relationship Id="rId1" Type="${O}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml", X + `<styleSheet xmlns="${M}"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\.mm\\.yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ["xl/worksheets/sheet1.xml", X + `<worksheet xmlns="${M}"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[1]}" customWidth="1"/>`).join("")}</cols><sheetData><row r="1">${cols.map((c, i) => text(c[0], ref(i, 1), 1)).join("")}</row>${rows.map((r, j) => `<row r="${j + 2}">${r.map((v, i) => cell(v, ref(i, j + 2))).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${last}"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>`],
+  ]);
+}
+// Uncompressed ZIP archive
+function zip(files) {
+  const table = Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
+  const crc = b => { let c = ~0; for (const x of b) c = table[(c ^ x) & 255] ^ c >>> 8; return ~c >>> 0; };
+  const d = new Date(), date = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate(), clock = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
+  const record = (sig, f) => { const b = new DataView(new ArrayBuffer(4 + f.reduce((n, x) => n + x[1], 0))); b.setUint32(0, sig, true); let o = 4; for (const [v, n] of f) { n === 4 ? b.setUint32(o, v, true) : b.setUint16(o, v, true); o += n; } return b; };
+  const body = [], dir = [], size = l => l.reduce((n, x) => n + x.byteLength, 0), utf8 = new TextEncoder();
+  for (const [file, text] of files) {
+    const n = utf8.encode(file), b = utf8.encode(text), at = size(body), same = [[20, 2], [0, 2], [0, 2], [clock, 2], [date, 2], [crc(b), 4], [b.length, 4], [b.length, 4], [n.length, 2], [0, 2]];
+    body.push(record(0x04034b50, same), n, b);
+    dir.push(record(0x02014b50, [[20, 2], ...same, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]]), n);
+  }
+  return new Blob([...body, ...dir, record(0x06054b50, [[0, 2], [0, 2], [files.length, 2], [files.length, 2], [size(dir), 4], [size(body), 4], [0, 2]])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
 // ---- PDF ----
@@ -57,7 +99,7 @@ class Pdf {
     d.addFileToVFS("r.ttf", res.regular); d.addFont("r.ttf", "Archivo", "normal");
     d.addFileToVFS("b.ttf", res.bold); d.addFont("b.ttf", "Archivo", "bold");
     d.setLanguage("de");
-    d.setProperties({ title, creator: "MeshCore Node", author: S.meta.settings.name });
+    d.setProperties({ title, creator: "MeshCore Hub", author: S.meta.settings.name });
     this.W = d.internal.pageSize.getWidth(); this.H = d.internal.pageSize.getHeight();
     this.logo = res.logo; this.width = new Map(); this.images = new Map();
     this.canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: false });
@@ -154,7 +196,7 @@ class Pdf {
     for (let i = 1; i <= n; i++) {
       this.doc.setPage(i);
       const p = "Seite " + i + " von " + n;
-      this.text("Erstellt mit MeshCore Node", M, this.H - 7);
+      this.text("Erstellt mit MeshCore Hub", M, this.H - 7);
       this.text(p, this.W - M - this.measure(p), this.H - 7);
     }
     download(this.doc.output("blob"), file);

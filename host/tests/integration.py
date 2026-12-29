@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""End-to-end test: python3 integration.py <meshcore-node command> [--kiss PORT_A PORT_B] [--smtp CERT KEY]
+"""End-to-end test: python3 integration.py <meshcore-hub command> [--kiss PORT_A PORT_B] [--smtp CERT KEY]
 
 Starts two nodes with fresh data directories and lets them talk to each other,
 over the LAN link or over two KISS modems.
 """
-import email, email.policy, http.client, http.server, json, os, shlex, subprocess, sys, tempfile, threading, time
+import email, email.policy, http.client, http.server, json, os, shlex, shutil, subprocess, sys, tempfile, threading, time
 
 import smtp_server
 
@@ -268,9 +268,26 @@ try:
     check(alias() == "Jürgen vom Turm" and a.contact("Jürgen") == ja, "display name is stored beside the device name")
     a.post("/api/contacts/alias", ok=False, conv=ja, alias="x" * 61)
     a.post("/api/contacts/alias", ok=False, conv=key, alias="Kanal")
+    # packets, version
+    p, full = a.get("/api/packets"), a.get("/api/packets?all=1")
+    check(0 < len(p["packets"]) <= 200 and len(full["packets"]) >= len(p["packets"]) and full["total"] >= p["total"], "packet list for display and export")
+    v = a.get("/api/version")["version"]
+    check(("## " + v + " (") in a.raw("GET", "/changelog.md")[1] and subprocess.run(CMD + ["--version"], capture_output=True, text=True).stdout.strip() == v, "program version " + v)
+    # data of the former name
+    home = os.path.join(tmp, "home"); names = ("MeshCore Node", "MeshCore Hub") if os.name == "nt" else (".meshcore-node", ".meshcore-hub")
+    env = dict(os.environ, HOME=home, APPDATA=home)
+    old, new = (os.path.join(home, x) for x in names)
+    shutil.copytree(b.dir, old); key_b = json.load(open(os.path.join(old, "identity.json")))
+    os.makedirs(new)
+    q = subprocess.Popen(CMD + ["--no-browser", "--port", "18109"], stdout=subprocess.DEVNULL, env=env)
+    until(lambda: os.path.exists(os.path.join(new, "identity.json")) and not os.path.exists(old), "data folder is taken over")
+    d = Node.__new__(Node); d.port = 18109
+    until(d.alive, "node starts with it")
+    check(json.load(open(os.path.join(new, "identity.json"))) == key_b and d.up()["meta"]["public_key"] == b.up()["meta"]["public_key"], "identity is unchanged")
+    q.terminate(); q.wait()
     # no standby
     if os.name == "nt":
-        def requests(): return subprocess.run(["powercfg", "/requests"], capture_output=True).stdout.decode("cp850", "replace").lower().count("meshcore-node.exe")
+        def requests(): return subprocess.run(["powercfg", "/requests"], capture_output=True).stdout.decode("cp850", "replace").lower().count("meshcore-hub.exe")
         check(requests() == 0, "standby is allowed by default")
         a.post("/api/settings", keep_awake=True)
         n = requests(); print("     power requests:", n)

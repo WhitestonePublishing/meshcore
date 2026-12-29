@@ -1,3 +1,4 @@
+#include "version.h"
 #include "Webhook.h"
 
 #ifdef _WIN32
@@ -26,8 +27,8 @@ static std::string httpPost(const std::string& url, const std::string& type, con
   c.dwUrlPathLength = c.dwExtraInfoLength = (DWORD) -1;
   if (!WinHttpCrackUrl(u.c_str(), 0, 0, &c)) return "Adresse ungültig";
   std::wstring path = c.lpszUrlPath && *c.lpszUrlPath ? c.lpszUrlPath : L"/";
-  Handle session{ WinHttpOpen(L"MeshCore-Node/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0) };
-  if (!session.h) session.h = WinHttpOpen(L"MeshCore-Node/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, NULL, NULL, 0);
+  Handle session{ WinHttpOpen(L"MeshCore-Hub/" HUB_VERSION, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0) };
+  if (!session.h) session.h = WinHttpOpen(L"MeshCore-Hub/" HUB_VERSION, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, NULL, NULL, 0);
   if (!session.h) return "HTTP nicht verfügbar";
   WinHttpSetTimeouts(session.h, 5000, 5000, 10000, 10000);
   Handle conn{ WinHttpConnect(session.h, host, c.nPort, 0) };

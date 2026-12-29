@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MeshCore Node</title>
+<title>MeshCore Hub</title>
 <link rel="icon" href="/favicon.png">
 <style>
 @font-face { font-family: Archivo; src: url(/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
@@ -91,8 +91,11 @@ label.check { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0;
 input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--field); border-radius: 4px; background: none; }
 
 .net { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
-#stage { position: relative; overflow: hidden; background: var(--tint); min-height: 420px; }
-#stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#stage { position: relative; overflow: hidden; background: var(--tint); min-height: 420px; touch-action: none; user-select: none; }
+#stage.zoomed { cursor: grab; } #stage.moving, #stage.moving * { cursor: grabbing; } #stage:focus-visible { outline-offset: -3px; }
+#world { position: absolute; inset: 0; --k: 1; }
+#world svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } #world g { transform: scale(var(--k)); } #world g > * { vector-effect: non-scaling-stroke; }
+#zoom { position: absolute; top: 12px; right: 12px; z-index: 6; display: flex; gap: 6px; } #zoom .btn { background: var(--bg); } #zoom .sq { width: 44px; padding: 0; font-size: 22px; line-height: 1; }
 .ring { fill: none; stroke: var(--line); stroke-width: 1.5; }
 .edge { stroke: var(--soft); fill: none; } .edge.hot { stroke: var(--ink); } .edge.lan { stroke-dasharray: 7 6; }
 .ringname { position: absolute; transform: translate(-50%, -50%); background: var(--tint); padding: 0 7px; font-size: 13.5px; color: var(--soft); white-space: nowrap; }
@@ -110,7 +113,7 @@ input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid var
 #parts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } #parts:empty { display: none; } #parts .btn { min-height: 34px; padding: 0 10px; }
 #side ol { margin: 8px 0 18px; padding-left: 22px; } dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 18px; } dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; }
 .wave { fill: none; stroke: var(--ink); stroke-width: 3; opacity: .55; }
-.legend { position: absolute; left: 16px; bottom: 10px; right: 16px; font-size: 13.5px; color: var(--soft); }
+.legend { position: absolute; left: 0; bottom: 0; right: 0; padding: 6px 16px 10px; background: var(--tint); z-index: 5; pointer-events: none; font-size: 13.5px; color: var(--soft); }
 
 #map { height: 420px; margin-top: 14px; border: 1px solid var(--field); border-radius: 4px; z-index: 0; font: inherit; }
 .pin { border-radius: 50%; background: var(--brand); border: 4px solid #fff; box-shadow: 0 0 0 3px var(--text); }
@@ -141,6 +144,7 @@ dialog h2 { margin-bottom: 12px; }
 
 <template id="helptext">
 <section id="h-dev"><h1>Hilfe</h1>
+<p class="soft" id="version" style="margin:4px 0 0"></p>
 <h2 style="margin-top:18px">Entwickler</h2>
 <div class="dev"><img src="/logo.webp" alt="Logo White Stone Publishing" width="1000" height="568">
 <address><strong>Whitestone Publishing UG (haftungsbeschränkt)</strong><br>Alexander C. Weiß<br>Zum Weißen Stein 8<br>35510 Butzbach<br><br>Telefon: <a href="tel:+491712948965">0171-2948965</a><br>Mail: <a href="mailto:a.weiss@whitestone-publishing.com">a.weiss@whitestone-publishing.com</a></address></div></section>
@@ -150,7 +154,7 @@ dialog h2 { margin-bottom: 12px; }
 <li>Verbinde dort dein Funkmodem oder lass die Verbindung über das Netzwerk eingeschaltet.</li>
 <li>Klicke auf „Jetzt ankündigen“. Andere MeshCore-Geräte sehen dich danach als Kontakt. Umgekehrt erscheinen Geräte bei dir, sobald sie sich ankündigen.</li>
 <li>Schreib im Funkbuch eine Nachricht an einen Kanal oder Kontakt.</li></ol>
-<p>MeshCore Node läuft, solange das zugehörige Konsolenfenster offen ist. Schließt du nur die Oberfläche, empfängt das Programm im Hintergrund weiter. Ein erneuter Start öffnet die Oberfläche wieder.</p></section>
+<p>MeshCore Hub läuft, solange das zugehörige Konsolenfenster offen ist. Schließt du nur die Oberfläche, empfängt das Programm im Hintergrund weiter. Ein erneuter Start öffnet die Oberfläche wieder.</p></section>
 
 <section id="h-log"><h2>Funkbuch</h2>
 <p>Das Funkbuch zeigt alle Nachrichten in einer Tabelle, zunächst die neueste oben. Neue Zeilen haben links einen farbigen Balken, deine eigenen einen getönten Hintergrund.</p>
@@ -175,9 +179,10 @@ dialog h2 { margin-bottom: 12px; }
 <ul><li><strong>Formen:</strong> Kreise sind Personen und Sensoren, Quadrate sind Repeater und Räume. Ein gestrichelter Rand steht für einen Repeater, der sich noch nicht mit Namen angekündigt hat oder nicht eindeutig zuzuordnen ist.</li>
 <li><strong>Linien:</strong> Je dicker, desto besser der Empfang. Messen lässt sich nur die letzte Strecke zu dir. Gestrichelte Linien laufen über das Netzwerk statt über Funk.</li>
 <li><strong>Auswahl:</strong> Ein Klick auf ein Gerät hebt den Weg hervor und zeigt rechts die Einzelheiten.</li>
+<li><strong>Vergrößern:</strong> Dreh das Mausrad über der Karte oder nutze die Knöpfe „+“ und „−“, auf dem Touchscreen zwei Finger. Mit gedrückter Maustaste verschiebst du den Ausschnitt. Die Abstände wachsen, Symbole und Namen behalten ihre Größe, so entzerren sich volle Bereiche. „Ganze Karte“ führt zurück. Auf der Tastatur gehen Plus, Minus, 0 und die Pfeiltasten, wenn die Karte ausgewählt ist.</li>
 <li><strong>Namen kürzen:</strong> Trage rechts Wortteile ein, die in den Namen auf der Karte wegfallen sollen, zum Beispiel „DE-HE-“ oder „DE-BY-“. Groß- und Kleinschreibung ist egal. Ein Klick auf einen eingetragenen Wortteil zeigt ihn wieder an. Der volle Name erscheint, wenn du mit der Maus auf ein Gerät zeigst.</li>
 <li><strong>Aktualisieren:</strong> Oben wählst du den Zeitraum, von den letzten 4 Stunden bis zur ganzen Zeit, und wie viele Geräte höchstens gezeigt werden. Ein Klick auf „Aktualisieren“ übernimmt die Auswahl und baut die Karte neu auf. Die Animation entfällt, wenn in Windows die Animationseffekte ausgeschaltet sind.</li>
-<li><strong>Große Netze:</strong> Sind es viele, stehen Namen nur an wichtigen Repeatern. Die übrigen erscheinen, wenn du mit der Maus darauf zeigst.</li></ul>
+<li><strong>Große Netze:</strong> Sind es viele, stehen Namen nur an wichtigen Repeatern. Die übrigen erscheinen, wenn du die Karte vergrößerst oder mit der Maus darauf zeigst.</li></ul>
 <p>Pakete nennen Repeater nur mit einem kurzen Teil ihres Schlüssels. In großen Netzen kann eine Zuordnung deshalb im Einzelfall falsch sein.</p></section>
 
 <section id="h-fwd"><h2>Weiterleitungen</h2>
@@ -207,6 +212,7 @@ dialog h2 { margin-bottom: 12px; }
 
 <section id="h-pkt"><h2>Pakete</h2>
 <p>Der Paketmonitor zeigt die letzten 200 Funk- und Netzwerkpakete, auch fremde und verschlüsselte. Er hilft bei der Fehlersuche: Siehst du hier empfangene Pakete, funktioniert die Verbindung.</p>
+<p>„Exportieren“ speichert alle Pakete seit dem Programmstart als Excel- oder CSV-Datei im Download-Ordner, höchstens die letzten 10.000. Beim Beenden des Programms geht diese Liste verloren.</p>
 <ul><li><strong>ADVERT</strong> ist eine Ankündigung, <strong>TXT</strong> eine Direktnachricht, <strong>GRP_TXT</strong> eine Kanalnachricht, <strong>ACK</strong> eine Quittung, <strong>PATH</strong> eine Weginformation.</li>
 <li><strong>FLOOD</strong> geht an alle, <strong>DIRECT</strong> folgt einem bekannten Weg.</li></ul></section>
 
@@ -217,7 +223,7 @@ dialog h2 { margin-bottom: 12px; }
 <li><strong>LoRa-Funk:</strong> Wähle den Anschluss deines Geräts mit KISS-Modem-Firmware. Frequenz, Bandbreite und Spreizfaktor müssen im ganzen Netz gleich sein.</li>
 <li><strong>Höchste Sendezeit:</strong> Begrenzt, wie viel Prozent einer Stunde gesendet wird. Im voreingestellten europäischen Band sind höchstens 10 % üblich. Für die Einhaltung der Funkregeln bist du als Betreiber verantwortlich.</li>
 <li><strong>Netzwerk:</strong> Nodes im selben Netzwerk finden sich von selbst. Feste Gegenstellen verbinden entfernte Nodes, zum Beispiel über VPN.</li>
-<li><strong>Standby verhindern:</strong> Hält den PC wach, solange MeshCore Node läuft, damit Empfang und Weiterleitungen nicht abreißen. Der Bildschirm darf sich weiter ausschalten. Zuklappen, Netzschalter und „Energie sparen“ im Startmenü wirken trotzdem. Soll ein Laptop zugeklappt weiterlaufen, stell in der Windows-Systemsteuerung unter „Energieoptionen“ beim Zuklappen „Nichts unternehmen“ ein. Im Akkubetrieb kann Windows das Wachhalten einschränken.</li>
+<li><strong>Standby verhindern:</strong> Hält den PC wach, solange MeshCore Hub läuft, damit Empfang und Weiterleitungen nicht abreißen. Der Bildschirm darf sich weiter ausschalten. Zuklappen, Netzschalter und „Energie sparen“ im Startmenü wirken trotzdem. Soll ein Laptop zugeklappt weiterlaufen, stell in der Windows-Systemsteuerung unter „Energieoptionen“ beim Zuklappen „Nichts unternehmen“ ein. Im Akkubetrieb kann Windows das Wachhalten einschränken.</li>
 <li><strong>Repeater:</strong> Gibt Pakete anderer weiter und verbindet so LoRa und Netzwerk. Das belegt zusätzliche Sendezeit.</li></ul></section>
 
 <section id="h-err"><h2>Wenn etwas nicht klappt</h2>
@@ -225,12 +231,16 @@ dialog h2 { margin-bottom: 12px; }
 <li><strong>„Wird von einem anderen Programm benutzt“:</strong> Schließe andere Programme, die auf den Anschluss zugreifen, etwa einen Flasher oder Terminals.</li>
 <li><strong>Lücken im Empfang:</strong> Der PC war vermutlich im Standby. Schalte unter „Einstellungen“ „Standby verhindern“ ein.</li>
 <li><strong>Keine Geräte sichtbar:</strong> Prüfe Antenne und Funkeinstellungen. Ankündigungen kommen oft nur alle paar Stunden.</li>
-<li><strong>Nodes im Netzwerk finden sich nicht:</strong> Erlaube MeshCore Node in der Windows-Firewall für private Netzwerke.</li></ul></section>
+<li><strong>Nodes im Netzwerk finden sich nicht:</strong> Erlaube MeshCore Hub in der Windows-Firewall für private Netzwerke.</li></ul></section>
 
 <section id="h-data"><h2>Daten und Lizenzen</h2>
-<p>Alle Daten liegen auf diesem PC unter <strong>%APPDATA%\MeshCore Node</strong>. Die Datei identity.json enthält deinen privaten Schlüssel. Sichere sie und gib sie nie weiter. Nachrichten und Kontakte sind dort nicht verschlüsselt.</p>
+<p>Alle Daten liegen auf diesem PC unter <strong>%APPDATA%\MeshCore Hub</strong>. Die Datei identity.json enthält deinen privaten Schlüssel. Sichere sie und gib sie nie weiter. Nachrichten und Kontakte sind dort nicht verschlüsselt.</p>
 <p>Programme auf diesem PC können über die lokale Schnittstelle Nachrichten senden, ein Beispiel steht unter „Weiterleitungen“.</p>
-<p>MeshCore Node baut auf MeshCore auf (MIT-Lizenz, github.com/meshcore-dev/MeshCore) und verwendet cpp-httplib, JSON for Modern C++, Crypto und jsPDF (MIT), Leaflet (BSD-2-Clause) sowie die Schrift Archivo (SIL Open Font License). Kartendaten: © OpenStreetMap-Mitwirkende.</p></section>
+<p>MeshCore Hub baut auf MeshCore auf (MIT-Lizenz, github.com/meshcore-dev/MeshCore) und verwendet cpp-httplib, JSON for Modern C++, Crypto und jsPDF (MIT), Leaflet (BSD-2-Clause) sowie die Schrift Archivo (SIL Open Font License). Kartendaten: © OpenStreetMap-Mitwirkende.</p></section>
+
+<section id="h-ver"><h2>Versionshistorie</h2>
+<p>Die Programmversion besteht aus drei Zahlen: Hauptversion, Unterversion und Korrektur. Die erste steigt bei grundlegenden Änderungen, die zweite bei neuen Funktionen, die dritte bei Fehlerbehebungen.</p>
+<div id="versions"></div></section>
 </template>
 <script>
 "use strict";
@@ -270,7 +280,7 @@ function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; 
 async function api(path, body) {
   let r;
   try { r = await fetch("/api/" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}); }
-  catch { throw new Error("Das Programm läuft nicht mehr. Bitte MeshCore Node neu starten."); }
+  catch { throw new Error("Das Programm läuft nicht mehr. Bitte MeshCore Hub neu starten."); }
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || "Fehler");
   return j;
@@ -560,8 +570,67 @@ function messageDialog(id) {
 function pageNet(root) {
   S.node = S.node && find(S.node) ? S.node : null;
   root.replaceChildren(h("div", { class: "bar" }, h("h1", { id: "netname", style: "margin-right:auto" }), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Gehört in", h("select", { id: "age", style: "width:auto", onchange: pending }, [[4 / 24, "den letzten 4 Stunden"], [1, "den letzten 24 Stunden"], [7, "den letzten 7 Tagen"], [36500, "der ganzen Zeit"]].map(([v, t]) => h("option", { value: String(v), selected: v === S.age }, t)))), h("label", { style: "display:flex;gap:8px;align-items:center" }, "Höchstens", h("select", { id: "max", style: "width:auto", onchange: pending }, [40, 100, 250].map(v => h("option", { value: String(v), selected: v === S.max }, v + " Geräte")))), h("button", { class: "btn", id: "again", onclick: () => { S.age = +$("#age").value; S.max = +$("#max").value; pending(); drawNet(true); } }, "Aktualisieren"), h("button", { class: "btn", onclick: advert }, "Im Netz ankündigen")),
-    h("div", { class: "net" }, h("div", { id: "stage" }), h("aside", { id: "aside", "aria-label": "Einzelheiten" }, shortPanel(), h("div", { id: "side" }))));
+    h("div", { class: "net" }, stage(), h("aside", { id: "aside", "aria-label": "Einzelheiten" }, shortPanel(), h("div", { id: "side" }))));
   drawNet(true);
+}
+// ---- Zoom: distances grow, symbols and names keep their size ----
+const ZOOM = 16;
+function stage() {
+  const world = h("div", { id: "world" }), btn = (t, label, f, id, cls) => h("button", { class: "btn" + (cls || ""), id, "aria-label": label, title: label, onclick: f }, t);
+  const st = h("div", { id: "stage", tabindex: "0", role: "group", "aria-label": "Netzkarte. Plus und Minus ändern die Größe, Pfeiltasten verschieben, 0 zeigt die ganze Karte." }, world, h("div", { class: "legend" }),
+    h("div", { id: "zoom" }, btn("+", "Vergrößern", () => zoomBy(1.5), "z-in", " sq"), btn("−", "Verkleinern", () => zoomBy(1 / 1.5), "z-out", " sq"), btn("Ganze Karte", "Ganze Karte zeigen", () => zoomBy(0), "z-all")));
+  S.zoom = { k: 1, x: 0, y: 0 };
+  const at = e => { const r = st.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, down = new Map();
+  let moved = false;
+  st.addEventListener("wheel", e => { e.preventDefault(); zoomBy(Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 33 : 1))) * (e.ctrlKey ? .01 : .002)), ...at(e)); }, { passive: false });
+  st.addEventListener("pointerdown", e => { if (e.button || e.target.closest("#zoom")) return; if (!down.size) moved = false; down.set(e.pointerId, at(e)); });
+  st.addEventListener("pointermove", e => {
+    const old = down.get(e.pointerId), p = at(e);
+    if (!old || !moved && down.size < 2 && Math.hypot(p[0] - old[0], p[1] - old[1]) < 6) return;       // a small tremble is still a click
+    if (!moved) { moved = true; for (const id of down.keys()) try { st.setPointerCapture(id); } catch {} }
+    const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
+    down.set(e.pointerId, p);
+    if (!other) { st.classList.add("moving"); return moveMap(p[0] - old[0], p[1] - old[1]); }
+    const mid = q => [(q[0] + other[0]) / 2, (q[1] + other[1]) / 2], a = mid(old), b = mid(p), gap = q => Math.max(20, Math.hypot(q[0] - other[0], q[1] - other[1]));
+    zoomBy(gap(p) / gap(old), ...a);
+    moveMap(b[0] - a[0], b[1] - a[1]);
+  });
+  const up = e => { down.delete(e.pointerId); if (!down.size) st.classList.remove("moving"); };
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) st.addEventListener(t, up);
+  st.addEventListener("pointerleave", e => { if (!moved) up(e); });
+  st.addEventListener("click", e => { if (moved && e.detail) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  st.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const way = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[e.key], f = { "+": 1.5, "=": 1.5, "-": 1 / 1.5, 0: 0 }[e.key];
+    if (way) moveMap(...way); else if (f !== undefined) zoomBy(f); else return;
+    e.preventDefault();
+  });
+  st.addEventListener("scroll", () => { st.scrollLeft = st.scrollTop = 0; });
+  st.addEventListener("focusin", e => {
+    st.scrollLeft = st.scrollTop = 0;       // browsers scroll to focused devices, the map moves instead
+    if (!e.target.matches(".node:focus-visible")) return;
+    const r = e.target.getBoundingClientRect(), s = st.getBoundingClientRect();
+    if (r.left < s.left || r.right > s.right || r.top < s.top || r.bottom > s.bottom - 30) moveMap(s.left + s.width / 2 - r.left, s.top + s.height / 2 - r.top);
+  });
+  return st;
+}
+function zoomBy(f, x, y) {        // f = 0 shows the whole map; x, y stays in place
+  const z = S.zoom, st = $("#stage"), k = f ? Math.min(ZOOM, Math.max(1, z.k * f)) : 1;
+  if (k === z.k) return;
+  x ??= st.clientWidth / 2; y ??= st.clientHeight / 2;
+  Object.assign(z, { x: x - (x - z.x) * k / z.k, y: y - (y - z.y) * k / z.k, k: Math.abs(k - 1) < .01 ? 1 : k });
+  applyZoom(true);
+}
+function moveMap(x, y) { S.zoom.x += x; S.zoom.y += y; applyZoom(true); }
+function applyZoom(byHand) {
+  const z = S.zoom, st = $("#stage"), w = $("#world");
+  if (byHand && performance.now() < S.anim) { w.getAnimations({ subtree: true }).forEach(a => a.finish()); S.anim = 0; }
+  z.x = Math.min(0, Math.max(st.clientWidth * (1 - z.k), z.x)); z.y = Math.min(0, Math.max(st.clientHeight * (1 - z.k), z.y));       // the map always fills the area
+  w.style.transform = `translate(${z.x}px, ${z.y}px)`;
+  w.style.setProperty("--k", z.k);
+  st.classList.toggle("zoomed", z.k > 1);
+  st.classList.toggle("dense", (S.dots || 0) / z.k > 28);       // room for all names again
+  $("#z-in").disabled = z.k >= ZOOM; $("#z-out").disabled = $("#z-all").disabled = z.k <= 1;
 }
 // Changed filters wait for the button, which then stands out.
 function pending() { $("#again").classList.toggle("go", +$("#age").value !== S.age || +$("#max").value !== S.max); }
@@ -603,24 +672,28 @@ function graph() {
   return { list: order, edges: [...edges.values()], nodes, total: heard.length, max: Math.max(1, ...order.map(x => x.depth)) };
 }
 function drawNet(build) {
-  const g = graph(), st = $("#stage"), W = st.clientWidth, H = st.clientHeight, others = g.list.length - 1;
+  const g = graph(), st = $("#stage"), world = $("#world"), W = st.clientWidth, H = st.clientHeight, others = g.list.length - 1;
   $("#netname").textContent = others ? plural(others, "Gerät im Netz", "Geräte im Netz") : "Netz";
   if (S.node && !g.nodes.has(S.node) && !find(S.node)) S.node = null;
   drawSide(g);
   drawParts();
-  if (build) { delete shown.net; S.anim = 0; } else if (performance.now() < S.anim) return;      // do not interrupt the build-up, it redraws at its end
+  if (build) { delete shown.net; S.anim = 0; S.zoom = { k: 1, x: 0, y: 0 }; } else if (performance.now() < S.anim) return;      // do not interrupt the build-up, it redraws at its end
   const old = x => x.time && Date.now() / 1000 - x.time > 86400;
-  if (!changed("net", st, [g.list.map(x => [x.id, x.name, x.alias, x.type, x.up?.id, old(x)]), S.meta.settings.hide_parts, g.edges, S.node, W, H])) return;
-  if (!others) return st.replaceChildren(h("div", { style: "position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px" }, h("h2", {}, "Noch kein Gerät gehört"), h("p", { class: "soft", style: "max-width:420px;margin-top:8px" }, "Die Karte füllt sich, sobald sich andere MeshCore-Geräte ankündigen oder dir schreiben.")));
-  const cx = W / 2, cy = (H - 24) / 2, rx = Math.max(90, W / 2 - 80), ry = Math.max(90, H / 2 - 74), svg = s("svg", { "aria-hidden": "true" }), hot = new Set();
+  if (!changed("net", world, [g.list.map(x => [x.id, x.name, x.alias, x.type, x.up?.id, old(x)]), S.meta.settings.hide_parts, g.edges, S.node, W, H])) return;
+  S.dots = others;
+  $("#zoom").hidden = !others;
+  $(".legend").textContent = others ? "Dicke Linie: guter Empfang. Gestrichelte Linie: Netzwerk. Quadrat: Repeater." + (g.total > S.max ? " Gezeigt werden die " + S.max + " zuletzt gehörten von " + g.total + " Geräten." : "") : "";
+  if (!others) { S.zoom.k = 1; applyZoom(); return world.replaceChildren(h("div", { style: "position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px" }, h("h2", {}, "Noch kein Gerät gehört"), h("p", { class: "soft", style: "max-width:420px;margin-top:8px" }, "Die Karte füllt sich, sobald sich andere MeshCore-Geräte ankündigen oder dir schreiben."))); }
+  const cx = W / 2, cy = (H - 24) / 2, rx = Math.max(90, W / 2 - 80), ry = Math.max(90, H / 2 - 74), lines = s("g", {}), svg = s("svg", { "aria-hidden": "true" }), hot = new Set();
+  svg.append(lines);
   const pos = x => [cx + rx * x.depth / g.max * Math.cos(x.ang), cy + ry * x.depth / g.max * Math.sin(x.ang)];
   for (let x = g.nodes.get(S.node); x?.up; x = x.up) hot.add([x.id, x.up.id].sort().join("|"));
   const names = [];
   for (let d = 1; d <= g.max; d++) {
-    svg.append(s("ellipse", { cx, cy, rx: rx * d / g.max, ry: ry * d / g.max, class: "ring" }));
+    lines.append(s("ellipse", { cx, cy, rx: rx * d / g.max, ry: ry * d / g.max, class: "ring" }));
     if (d > 4) continue;
     const at = [...Array(24)].map((_, i) => { const a = i * Math.PI / 12, p = [cx + rx * d / g.max * Math.cos(a), cy + ry * d / g.max * Math.sin(a)]; return [p, Math.min(110, ...g.list.map(x => { const [u, v] = pos(x); return Math.hypot((u - p[0]) * .6, v + 14 - p[1]); })) + (Math.abs(i - 6) < 1 ? 12 : 0) + Math.sin(a) * 6]; }).sort((x, y) => y[1] - x[1])[0][0];   // free spot on the ring
-    names.push(h("span", { class: "ringname", style: `left:${at[0]}px;top:${at[1]}px` }, d === 1 ? "direkt" : "über " + (d - 1) + " Repeater"));
+    names.push(h("span", { class: "ringname", style: `left:calc(${at[0]}px * var(--k));top:calc(${at[1]}px * var(--k))` }, d === 1 ? "direkt" : "über " + (d - 1) + " Repeater"));
   }
   const dense = others > 28;
   for (const e of g.edges) {
@@ -628,13 +701,12 @@ function drawNet(build) {
     if (dense && !lit && u.up !== v && v.up !== u) continue;       // keep only the shortest route of each device
     const [x1, y1] = pos(g.nodes.get(e.a)), [x2, y2] = pos(g.nodes.get(e.b));
     const w = Math.min(dense ? 3 : 7, e.snr === undefined ? (dense ? 1.2 : 2) : Math.max(1.5, 1.5 + (e.snr + 10) / 4));
-    svg.append(s("line", { x1, y1, x2, y2, "stroke-width": w, class: "edge" + (hot.has(e.a + "|" + e.b) ? " hot" : "") + (e.link === "LAN" ? " lan" : "") }));
+    lines.append(s("line", { x1, y1, x2, y2, "stroke-width": w, class: "edge" + (hot.has(e.a + "|" + e.b) ? " hot" : "") + (e.link === "LAN" ? " lan" : "") }));
   }
-  st.className = dense ? "dense" : "";
-  st.replaceChildren(svg, ...names, ...g.list.map(x => { const [l, t] = pos(x); return h("button", { class: "node" + (x.me ? " me" : "") + (x.type === 2 || x.type === 3 || x.unk && !x.me ? " rep" : "") + (x.unk && !x.me ? " unk" : "") + (old(x) ? " old" : "") + (x.kids.length > 2 ? " hub" : ""), style: `left:${l}px;top:${t}px`, "aria-pressed": String(S.node === x.id), "aria-label": x.alias ? x.alias + " (" + x.name + ")" : x.name, title: x.alias ? x.alias + " (" + x.name + ")" : x.name,
-    onclick: () => { S.node = S.node === x.id || x.me ? null : x.id; S.anim = 0; drawNet(); } }, h("b", { "aria-hidden": "true" }, x.me ? "Du" : x.unk ? "?" : [...(x.alias || brief(x.name))][0].toUpperCase()), !x.me && h("span", { "aria-hidden": "true" }, x.alias ? [x.alias, h("small", {}, brief(x.name))] : x.unk ? x.name : brief(x.name))); }),
-    h("div", { class: "legend" }, "Dicke Linie: guter Empfang. Gestrichelte Linie: Netzwerk. Quadrat: Repeater." + (g.total > S.max ? " Gezeigt werden die " + S.max + " zuletzt gehörten von " + g.total + " Geräten." : "")));
-  if (build) grow(st, svg, g, cx, cy, rx, ry);
+  applyZoom();
+  world.replaceChildren(svg, ...names, ...g.list.map(x => { const [l, t] = pos(x); return h("button", { class: "node" + (x.me ? " me" : "") + (x.type === 2 || x.type === 3 || x.unk && !x.me ? " rep" : "") + (x.unk && !x.me ? " unk" : "") + (old(x) ? " old" : "") + (x.kids.length > 2 ? " hub" : ""), style: `left:calc(${l}px * var(--k));top:calc(${t}px * var(--k))`, "aria-pressed": String(S.node === x.id), "aria-label": x.alias ? x.alias + " (" + x.name + ")" : x.name, title: x.alias ? x.alias + " (" + x.name + ")" : x.name,
+    onclick: () => { S.node = S.node === x.id || x.me ? null : x.id; S.anim = 0; drawNet(); } }, h("b", { "aria-hidden": "true" }, x.me ? "Du" : x.unk ? "?" : [...(x.alias || brief(x.name))][0].toUpperCase()), !x.me && h("span", { "aria-hidden": "true" }, x.alias ? [x.alias, h("small", {}, brief(x.name))] : x.unk ? x.name : brief(x.name))); }));
+  if (build) grow(world, svg, g, cx, cy, rx, ry);
 }
 // Builds the map up as a circle that opens from the centre; devices appear as it reaches them.
 function grow(st, svg, g, cx, cy, rx, ry) {
@@ -809,15 +881,21 @@ const scriptPanel = () => h("section", { style: "margin-top:34px" }, h("h2", {},
   h("div", { class: "box" }, `Invoke-RestMethod ${location.origin}/api/send -Method Post -ContentType "application/json; charset=utf-8" -Body '{"to":"Public","text":"Hallo"}'`));
 
 // ---- Packets ----
-function pagePkt(root) { root.replaceChildren(h("div", { class: "bar" }, h("h1", { style: "margin-right:12px" }, "Paketmonitor"), h("span", { class: "soft", id: "pktsum" })), h("div", { class: "scroll", id: "pkt", style: "padding:0 20px 20px" })); drawPackets(); }
+function pagePkt(root) { root.replaceChildren(h("div", { class: "bar" }, h("h1", { style: "margin-right:12px" }, "Paketmonitor"), h("span", { class: "soft", id: "pktsum", style: "margin-right:auto" }), h("button", { class: "btn", id: "pktexp", onclick: act(packetExport) }, "Exportieren")), h("div", { class: "scroll", id: "pkt", style: "padding:0 20px 20px" })); drawPackets(); }
+const DIR = { rx: "Empfangen", tx: "Gesendet", fail: "Fehler" };
+async function packetExport() {
+  const n = (await api("packets")).total, csv = h("button", { class: "btn go", disabled: !n }, "Als CSV"), xlsx = h("button", { class: "btn go", disabled: !n }, "Als Excel-Datei");
+  csv.onclick = busy(csv, async () => { await exportPacketsCsv(); close(); });
+  xlsx.onclick = busy(xlsx, async () => { await exportPacketsXlsx(); close(); });
+  dialog("Paketmonitor exportieren", h("p", {}, n ? plural(n, "Paket", "Pakete") + ", neueste zuerst" : "Seit dem Start wurden noch keine Pakete übertragen."), h("p", { class: "note" }, "Exportiert werden alle Pakete seit dem Programmstart, höchstens die letzten 10.000. Die Tabelle im Fenster zeigt davon nur die neuesten 200."), h("div", { class: "acts" }, xlsx, csv, cancel("Abbrechen")));
+}
 async function drawPackets() {
   let p; try { p = await api("packets"); } catch { return; }
   const box = $("#pkt"); if (!box) return;
-  const D = { rx: "Empfangen", tx: "Gesendet", fail: "Fehler" };
   $("#pktsum").textContent = `${p.received} empfangen, ${p.sent} gesendet, ${de(p.tx_air_ms / 1000)} s Sendezeit, noch ${de(p.tx_budget_ms / 1000, 0)} s verfügbar`;
   if (!changed("pkt", box, p.packets)) return;
   box.replaceChildren(p.packets.length ? h("table", { class: "num" }, h("thead", {}, h("tr", {}, ["Zeit", "Richtung", "Verbindung", "Typ", "Art", "Repeater", "Byte", "SNR (dB)", "RSSI (dBm)"].map(x => h("th", { scope: "col" }, x)))),
-    h("tbody", {}, p.packets.map(k => h("tr", { class: k.dir === "tx" ? "own" : "" }, [time(k.time) + ":" + two(new Date(k.time * 1000).getSeconds()), D[k.dir], k.link ? linkName(k.link) : "–", k.type, k.route, k.hops, k.len, k.snr === undefined ? "–" : de(k.snr, 2), k.rssi === undefined ? "–" : de(k.rssi, 0)].map(x => h("td", {}, String(x))))))) : h("p", { class: "soft" }, "Seit dem Start wurden noch keine Pakete übertragen."));
+    h("tbody", {}, p.packets.map(k => h("tr", { class: k.dir === "tx" ? "own" : "" }, [time(k.time) + ":" + two(new Date(k.time * 1000).getSeconds()), DIR[k.dir], k.link ? linkName(k.link) : "–", k.type, k.route, k.hops, k.len, k.snr === undefined ? "–" : de(k.snr, 2), k.rssi === undefined ? "–" : de(k.rssi, 0)].map(x => h("td", {}, String(x))))))) : h("p", { class: "soft" }, "Seit dem Start wurden noch keine Pakete übertragen."));
 }
 
 // ---- Settings ----
@@ -896,8 +974,8 @@ async function pageSet(root) {
     h("section", { class: "panel" }, h("h2", {}, "LoRa-Funk"), h("p", {}, "Über ein Gerät mit MeshCore-KISS-Modem-Firmware am USB-Anschluss, zum Beispiel den Wio Tracker L1."), h("div", { id: "st-kiss" }), check(I.lora, "Funkmodem verwenden"),
       h("div", { class: "grid" }, F("Anschluss", I.port, true), F("Frequenz (MHz)", I.freq), F("Bandbreite (kHz)", I.bw), F("Spreizfaktor (SF)", I.sf), F("Coderate (5 bis 8)", I.cr), F("Sendeleistung (dBm)", I.tx), F("Höchste Sendezeit (%)", I.duty)),
       h("p", { class: "note" }, "Alle Geräte im Netz brauchen dieselbe Frequenz, Bandbreite und denselben Spreizfaktor."), h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: act(ports) }, "Anschlüsse neu suchen"))),
-    h("section", { class: "panel" }, h("h2", {}, "Netzwerk"), h("p", {}, "Verbindet mehrere MeshCore Nodes ohne Funk."), h("div", { id: "st-lan" }), check(I.lan, "Im lokalen Netzwerk verbinden", "Nodes im selben Netzwerk finden sich von selbst."), h("div", { class: "grid" }, F("UDP-Port", I.lport), F("Feste Gegenstellen, zum Beispiel über VPN", I.peers, true))),
-    h("section", { class: "panel", id: "awake" }, h("h2", {}, "Standby"), check(I.awake, "Standby verhindern", "Der PC bleibt wach, solange MeshCore Node läuft. Der Bildschirm darf sich weiterhin ausschalten."),
+    h("section", { class: "panel" }, h("h2", {}, "Netzwerk"), h("p", {}, "Verbindet mehrere MeshCore Hubs ohne Funk."), h("div", { id: "st-lan" }), check(I.lan, "Im lokalen Netzwerk verbinden", "Nodes im selben Netzwerk finden sich von selbst."), h("div", { class: "grid" }, F("UDP-Port", I.lport), F("Feste Gegenstellen, zum Beispiel über VPN", I.peers, true))),
+    h("section", { class: "panel", id: "awake" }, h("h2", {}, "Standby"), check(I.awake, "Standby verhindern", "Der PC bleibt wach, solange MeshCore Hub läuft. Der Bildschirm darf sich weiterhin ausschalten."),
       h("p", { class: "note" }, "Verhindert nur den automatischen Standby. Klappst du den Laptop zu, drückst den Netzschalter oder wählst selbst „Energie sparen“, schläft er trotzdem ein.")),
     h("section", { class: "panel" }, h("h2", {}, "Repeater"), check(I.rep, "Pakete anderer weitergeben", "Verbindet so auch LoRa und Netzwerk. Belegt zusätzliche Sendezeit."), h("div", { class: "grid" }, F("Höchstens so viele Stationen", I.hops))),
     h("div", { class: "acts", style: "position:sticky;bottom:0;background:var(--bg);padding:14px 0;margin-bottom:-40px" }, h("button", { class: "btn go" }, "Einstellungen speichern"))))));
@@ -913,8 +991,18 @@ function drawLinks() {
 }
 
 // ---- Help ----
+// The version history is part of the program, its topmost entry is the program version.
+async function versions(line, box) {
+  try {
+    const text = await (await fetch("/changelog.md")).text();
+    const list = text.split(/^## /m).slice(1).map(x => { const [top, ...rest] = x.trim().split("\n"), [, v, y, m, d] = top.match(/^([\d.]+) \((\d+)-(\d+)-(\d+)\)/); return { v, date: d + "." + m + "." + y, notes: rest.filter(r => r.startsWith("- ")).map(r => r.slice(2)) }; });
+    line.textContent = "MeshCore Hub, Programmversion " + list[0].v + " vom " + list[0].date;
+    box.replaceChildren(...list.flatMap(x => [h("h3", { style: "margin:18px 0 4px" }, "Version " + x.v, h("span", { class: "soft", style: "font-weight:400" }, " vom " + x.date)), h("ul", {}, x.notes.map(n => h("li", {}, n)))]));
+  } catch { line.textContent = "Die Programmversion lässt sich nicht laden."; }
+}
 function pageHelp(root) {
   const t = $("#helptext").content.cloneNode(true), nav = h("nav", { "aria-label": "Inhalt der Hilfe" });
+  versions(t.querySelector("#version"), t.querySelector("#versions"));
   t.querySelectorAll("section").forEach(x => nav.append(h("button", { onclick: () => x.scrollIntoView({ block: "start" }) }, x.querySelector("h2").textContent)));
   root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "help" }, nav, h("div", {}, t))));
 }

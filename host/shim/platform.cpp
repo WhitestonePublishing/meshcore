@@ -45,7 +45,7 @@ bool keepAwake(bool on) {
     return true;
   }
   if (req != INVALID_HANDLE_VALUE) return true;
-  static wchar_t reason[] = L"MeshCore Node empf\x00E4ngt und sendet Nachrichten";
+  static wchar_t reason[] = L"MeshCore Hub empf\x00E4ngt und sendet Nachrichten";
   REASON_CONTEXT c{};
   c.Version = POWER_REQUEST_CONTEXT_VERSION;
   c.Flags = POWER_REQUEST_CONTEXT_SIMPLE_STRING;

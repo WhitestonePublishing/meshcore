@@ -1,10 +1,11 @@
 #include <winver.h>
+#include "version.h"
 
 1 ICON "app.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,6,0,0
-PRODUCTVERSION 1,6,0,0
+FILEVERSION HUB_VERSION_NUMBERS
+PRODUCTVERSION HUB_VERSION_NUMBERS
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -13,12 +14,12 @@ BEGIN
     BLOCK "040704B0"
     BEGIN
       VALUE "CompanyName", L"Whitestone Publishing UG (haftungsbeschr\x00E4nkt)"
-      VALUE "FileDescription", "MeshCore Node"
-      VALUE "ProductName", "MeshCore Node"
-      VALUE "ProductVersion", "1.6.0"
-      VALUE "FileVersion", "1.6.0"
-      VALUE "OriginalFilename", "meshcore-node.exe"
-      VALUE "InternalName", "meshcore-node"
+      VALUE "FileDescription", "MeshCore Hub"
+      VALUE "ProductName", "MeshCore Hub"
+      VALUE "ProductVersion", HUB_VERSION
+      VALUE "FileVersion", HUB_VERSION
+      VALUE "OriginalFilename", "meshcore-hub.exe"
+      VALUE "InternalName", "meshcore-hub"
     END
   END
   BLOCK "VarFileInfo"
