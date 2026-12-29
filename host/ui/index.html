@@ -206,6 +206,7 @@ dialog h2 { margin-bottom: 12px; }
 <li><strong>Eigene Kanäle:</strong> Lässt du das Schlüsselfeld leer, entsteht ein neuer geheimer Schlüssel. Gib ihn nur an Personen weiter, die mitlesen dürfen. Zum Beitreten trägst du einen erhaltenen Schlüssel ein.</li>
 <li><strong>Absender in Kanälen:</strong> Der Name ist frei wählbar und wird nicht geprüft. Nur bei Direktnachrichten ist der Absender gesichert.</li>
 <li><strong>Kontakte</strong> erscheinen von selbst, sobald sich ein Gerät ankündigt. Unter „Kontakt hinzufügen“ kannst du sie auch von Hand anlegen, mit ihrem öffentlichen Schlüssel oder einem Kontakt-Link (meshcore://…). Dort findest du auch deinen eigenen Schlüssel und Link.</li>
+<li><strong>Sortieren und filtern:</strong> Ein Klick auf eine Spaltenüberschrift sortiert die Kontakte danach, ein zweiter dreht die Reihenfolge um. Kontakte ohne Angabe stehen immer am Ende. Über der Tabelle filterst du nach Name, Anzeigename, Art, zuletzt gehört und Empfang, auch kombiniert. „Empfang“ ist der Signal-Rausch-Abstand der letzten Strecke zu dir, bei Kontakten hinter einem Repeater also der des Repeaters.</li>
 <li><strong>Beide Seiten nötig:</strong> Wer deine Direktnachrichten lesen soll, muss auch dich als Kontakt haben. Meldet sich ein Gerät, das du von Hand angelegt hast, übernimmt die App seinen angekündigten Namen.</li>
 <li><strong>Anzeigename:</strong> Unter „Details“ gibst du einem Kontakt einen eigenen Namen. Er steht in allen Listen und auf der Karte zusätzlich zum Gerätenamen. Er gilt nur auf diesem PC, das Gerät und andere erfahren ihn nicht. In Kanälen erscheint er, wenn der Absendername zu genau einem Kontakt passt. Das ist kein Beweis, dass die Nachricht wirklich von ihm stammt.</li>
 <li><strong>Weg verwerfen:</strong> Hilft, wenn Nachrichten an einen Kontakt nicht mehr ankommen. Die nächste Nachricht sucht einen neuen Weg.</li></ul></section>
@@ -756,17 +757,57 @@ const opt = (v, t, sel) => h("option", { value: v, selected: v === sel }, t);
 const check = (i, t, sub) => h("label", { class: "check" }, i, h("span", {}, h("strong", {}, t), sub && h("div", { class: "soft" }, sub)));
 
 // ---- Address book ----
-function pageBook(root) { root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "page", id: "book" }))); drawBook(); }
+const BOOK = { q: "", alias: "", type: "", heard: "", signal: "", sort: "heard", desc: true };       // kept while the window is open
+const heardAt = c => c.heard?.time || c.last_heard || undefined;
+const HEARD = { h1: ["In der letzten Stunde", 3600], h4: ["In den letzten 4 Stunden", 14400], d1: ["In den letzten 24 Stunden", 86400], d7: ["In den letzten 7 Tagen", 604800], d30: ["In den letzten 30 Tagen", 2592000], old7: ["Vor mehr als 7 Tagen", -604800], old30: ["Vor mehr als 30 Tagen", -2592000] };
+const SIGNAL = { good: ["Ab 5 dB", c => c.heard?.snr >= 5], mid: ["0 bis unter 5 dB", c => c.heard?.snr >= 0 && c.heard.snr < 5], low: ["Unter 0 dB", c => c.heard?.snr < 0], lan: ["Über Netzwerk", c => c.heard && c.heard.snr === undefined && c.heard.link === "LAN"], none: ["Unbekannt", c => !c.heard || c.heard.snr === undefined && c.heard.link !== "LAN"] };
+// Sort keys; undefined always goes to the end, whatever the direction.
+const BOOKSORT = {
+  name: ["Name", c => c.name], alias: ["Anzeigename", c => c.alias || undefined], type: ["Art", c => TYPES[c.type] || "Gerät"], heard: ["Zuletzt gehört", heardAt, true],
+  way: ["Weg", c => c.heard?.path.length], signal: ["Empfang", c => c.heard?.snr, true]
+};
+function bookView() {
+  const B = BOOK, q = B.q.trim().toLowerCase(), now = Date.now() / 1000, limit = HEARD[B.heard]?.[1], key = BOOKSORT[B.sort][1], sign = B.desc ? -1 : 1;
+  const inTime = c => { const t = heardAt(c); return !limit || t !== undefined && (limit > 0 ? now - t <= limit : now - t > -limit); };
+  const lan = c => c.heard?.link === "LAN" ? 0 : 1, cmp = (a, b) => typeof a === "number" ? a - b : collator.compare(a, b);
+  return S.meta.contacts.filter(c => (!q || (c.name + "\n" + (c.alias || "")).toLowerCase().includes(q)) && (!B.alias || (B.alias === "yes") === !!c.alias) && (!B.type || (TYPES[c.type] ? String(c.type) : "0") === B.type) && inTime(c) && (!B.signal || SIGNAL[B.signal][1](c)))
+    .map(c => [key(c), c]).sort(([a, x], [b, y]) => (a === undefined) - (b === undefined) || (a === undefined ? 0 : sign * cmp(a, b)) || (B.sort === "signal" ? lan(x) - lan(y) : 0) || collator.compare(x.name, y.name)).map(x => x[1]);
+}
+function pageBook(root) {
+  const set = k => e => { BOOK[k] = e.target.value; drawBook(); }, L = { style: "display:flex;gap:8px;align-items:center" };
+  const pick = (t, k, list) => h("label", L, t, h("select", { id: "b-" + k, style: "width:auto", onchange: set(k) }, opt("", "Alle", BOOK[k]), list.map(([v, n]) => opt(v, n, BOOK[k]))));
+  root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "page", id: "book" }, h("div", { id: "chans" }),
+    h("div", { class: "title", style: "margin:38px 0 12px" }, h("div", {}, h("h1", {}, "Kontakte"), h("p", { class: "soft", id: "b-count", role: "status" })), h("button", { class: "btn go", onclick: contactAdd }, "Kontakt hinzufügen")),
+    h("div", { id: "b-filter", style: "display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px" },
+      h("label", L, "Suche", h("input", { id: "b-q", type: "search", style: "width:230px", value: BOOK.q, placeholder: "Name oder Anzeigename", autocomplete: "off", spellcheck: false, oninput: set("q") })),
+      pick("Anzeigename", "alias", [["yes", "Mit Anzeigename"], ["no", "Ohne Anzeigename"]]), pick("Art", "type", [...Object.entries(TYPES), ["0", "Sonstige"]]),
+      pick("Zuletzt gehört", "heard", Object.entries(HEARD).map(([k, x]) => [k, x[0]])), pick("Empfang", "signal", Object.entries(SIGNAL).map(([k, x]) => [k, x[0]])),
+      h("button", { class: "btn", type: "button", id: "b-reset", onclick: () => { Object.assign(BOOK, { q: "", alias: "", type: "", heard: "", signal: "" }); for (const k of ["q", "alias", "type", "heard", "signal"]) $("#b-" + k).value = ""; drawBook(); $("#b-q").focus(); } }, "Filter zurücksetzen")),
+    h("div", { id: "conts" }))));
+  drawBook();
+}
+function bookSort(k) {
+  if (BOOK.sort === k) BOOK.desc = !BOOK.desc; else { BOOK.sort = k; BOOK.desc = !!BOOKSORT[k][2]; }
+  drawBook();
+  $("#b-by-" + k).focus();
+}
 function drawBook() {
-  const box = $("#book"), cs = [...S.meta.contacts].sort((a, b) => b.last_heard - a.last_heard);
-  if (!changed("book", box, [S.meta.channels, cs, Math.floor(Date.now() / 60000)])) return;
-  const heads = (...t) => h("thead", {}, h("tr", {}, t.map(x => h("th", { scope: "col", style: "position:static" }, x || h("span", { "aria-label": "Aktionen" })))));
   const write = conv => h("button", { class: "btn small", onclick: () => { S.to = conv; go("log", conv); } }, "Öffnen");
   const acts = (...b) => h("td", {}, h("div", { style: "display:flex;gap:6px;justify-content:flex-end" }, b));
-  box.replaceChildren(h("div", { class: "title" }, h("div", {}, h("h1", {}, "Kanäle")), h("button", { class: "btn go", onclick: channelAdd }, "Kanal hinzufügen")),
-    h("table", {}, heads("Name", "Art", ""), h("tbody", {}, S.meta.channels.map(c => h("tr", {}, h("th", { scope: "row" }, c.name), h("td", { class: "soft" }, c.name === "Public" || c.name[0] === "#" ? "Offen, alle können mitlesen" : "Eigener Schlüssel"), acts(write(c.conv), h("button", { class: "btn small", onclick: () => channelDialog(c) }, "Details")))))),
-    h("div", { class: "title", style: "margin-top:38px" }, h("div", {}, h("h1", {}, "Kontakte"), h("p", { class: "soft" }, "Geräte erscheinen von selbst, sobald sie sich ankündigen.")), h("button", { class: "btn go", onclick: contactAdd }, "Kontakt hinzufügen")),
-    cs.length ? h("table", {}, heads("Name", "Anzeigename", "Art", "Zuletzt gehört", "Weg", "Empfang", ""), h("tbody", {}, cs.map(c => h("tr", {}, h("th", { scope: "row" }, c.name), h("td", {}, h("button", { class: "plain", title: "Anzeigenamen ändern", onclick: () => contactDialog(c) }, c.alias ? h("strong", {}, c.alias) : h("span", { class: "soft", style: "text-decoration:underline;text-underline-offset:3px" }, "Vergeben"))), h("td", { class: "soft" }, TYPES[c.type] || "Gerät"), h("td", { class: "soft" }, ago(c.heard?.time || c.last_heard)), h("td", { class: "soft" }, c.heard ? wayText(c.heard.path, c.heard.path.length) : "unbekannt"), h("td", { class: "soft num" }, c.heard ? signal(c.heard, c.heard.link) : ""), acts(writable(c) && write(c.conv), h("button", { class: "btn small", onclick: () => contactDialog(c) }, "Details")))))) : h("p", { class: "soft" }, "Noch keine Kontakte."));
+  const th = (t, attrs) => h("th", { scope: "col", style: "position:static", ...attrs }, t || h("span", { "aria-label": "Aktionen" }));
+  const chans = $("#chans"), box = $("#conts"), all = S.meta.contacts.length, cs = bookView(), B = BOOK, narrow = !!(B.q.trim() || B.alias || B.type || B.heard || B.signal);
+  if (changed("chans", chans, S.meta.channels)) chans.replaceChildren(h("div", { class: "title" }, h("div", {}, h("h1", {}, "Kanäle")), h("button", { class: "btn go", onclick: channelAdd }, "Kanal hinzufügen")),
+    h("table", {}, h("thead", {}, h("tr", {}, ["Name", "Art", ""].map(t => th(t)))), h("tbody", {}, S.meta.channels.map(c => h("tr", {}, h("th", { scope: "row" }, c.name), h("td", { class: "soft" }, c.name === "Public" || c.name[0] === "#" ? "Offen, alle können mitlesen" : "Eigener Schlüssel"), acts(write(c.conv), h("button", { class: "btn small", onclick: () => channelDialog(c) }, "Details")))))));
+  const count = narrow ? cs.length + " von " + plural(all, "Kontakt", "Kontakten") : (all ? plural(all, "Kontakt", "Kontakte") + ". " : "") + "Geräte erscheinen von selbst, sobald sie sich ankündigen.";
+  if ($("#b-count").textContent !== count) $("#b-count").textContent = count;
+  $("#b-filter").hidden = !all; $("#b-reset").hidden = !narrow;
+  if (!changed("book", box, [cs, B.sort, B.desc, S.meta.settings.hide_parts, S.meta.contacts.map(c => [c.conv, c.name, c.alias, c.type]), Math.floor(Date.now() / 60000)])) return;
+  if (!cs.length) return box.replaceChildren(h("p", { class: "soft", style: "padding:14px 0" }, all ? "Kein Kontakt passt zu diesen Filtern." : "Noch keine Kontakte."));
+  const head = ([k, [t]]) => th(h("button", { class: "plain sort", id: "b-by-" + k, title: "Nach " + t + " sortieren", onclick: () => bookSort(k) }, t, h("span", { "aria-hidden": "true" }, B.sort === k ? (B.desc ? " ▼" : " ▲") : " ↕")), { "aria-sort": B.sort === k ? (B.desc ? "descending" : "ascending") : "none" });
+  box.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, Object.entries(BOOKSORT).map(head), th(""))), h("tbody", {}, cs.map(c => h("tr", {}, h("th", { scope: "row" }, c.name),
+    h("td", {}, h("button", { class: "plain", title: "Anzeigenamen ändern", onclick: () => contactDialog(c) }, c.alias ? h("strong", {}, c.alias) : h("span", { class: "soft", style: "text-decoration:underline;text-underline-offset:3px" }, "Vergeben"))),
+    h("td", { class: "soft" }, TYPES[c.type] || "Gerät"), h("td", { class: "soft" }, ago(heardAt(c))), h("td", { class: "soft" }, c.heard ? wayText(c.heard.path, c.heard.path.length) : "unbekannt"), h("td", { class: "soft num" }, c.heard ? signal(c.heard, c.heard.link) : ""),
+    acts(writable(c) && write(c.conv), h("button", { class: "btn small", onclick: () => contactDialog(c) }, "Details")))))));
 }
 function channelDialog(c) {
   dialog(c.name, h("p", { class: "note" }, "Wer diesen Schlüssel hat, kann alle Nachrichten im Kanal lesen und schreiben."), h("div", { class: "box" }, c.key),

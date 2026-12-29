@@ -2,6 +2,10 @@
 
 Neue Einträge legt `python host/tools/release.py` an. Die oberste Nummer ist die Programmversion.
 
+## 1.9.0 (2026-12-29)
+- Die Kontaktliste lässt sich nach Name, Anzeigename, Art, zuletzt gehört, Weg und Empfang sortieren.
+- Die Kontaktliste lässt sich nach Name, Anzeigename, Art, zuletzt gehört und Empfang filtern.
+
 ## 1.8.0 (2026-12-29)
 - Der Export des Paketmonitors enthält alle Angaben zu jedem Paket: Weg, Beteiligte, Inhalt, Signatur, Position, Sendezeit und Rohdaten.
 - Der Paketmonitor zeigt auch bei gesendeten Paketen die Verbindung.
