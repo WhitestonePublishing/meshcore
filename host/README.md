@@ -139,6 +139,11 @@ Schlüssel, meist eines. Die Karte ordnet sie bekannten Repeatern und Räumen zu
 sind einzelne Fehlzuordnungen möglich. Unter „Namen kürzen“ lassen sich Wortteile wie `DE-HE-` angeben, die die Karte
 weglässt (`hide_parts` in `config.json`). Eigene Anzeigenamen für Kontakte stehen dort unter `aliases`.
 
+## Standby
+
+„Standby verhindern“ in den Einstellungen hält den PC über eine Windows-Energieanforderung wach, solange das Programm läuft.
+`powercfg /requests` (als Administrator) zeigt sie an. Zuklappen, Netzschalter und manueller Standby wirken weiterhin.
+
 ## Position
 
 Unter „Einstellungen“ lässt sich der Standort des Nodes festlegen, auf Wunsch gerundet. Er geht nur dann mit Ankündigungen und

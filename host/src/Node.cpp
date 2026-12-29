@@ -175,6 +175,7 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
   }
   _history.open(hist, std::ios::binary | std::ios::app);
 
+  keepAwake(_cfg.value("keep_awake", false));
   _rev = _meta_rev = 2;
   applySettings();
   _mesh->begin();
@@ -667,6 +668,8 @@ void Node::saveSettings(const json& q) {
     if (t != "auto" && t != "light" && t != "dark") throw UserError("Unbekannte Darstellung");
     c["theme"] = t;
   }
+  c["keep_awake"] = flag(q, "keep_awake", c.value("keep_awake", false));
+  if (!keepAwake(c["keep_awake"])) throw UserError("Standby lässt sich auf diesem System nicht verhindern");
   bool links = c["lan"] != _cfg["lan"] || c["lora"] != _cfg["lora"];
   _cfg = c;
   save();

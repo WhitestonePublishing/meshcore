@@ -268,6 +268,25 @@ try:
     check(alias() == "Jürgen vom Turm" and a.contact("Jürgen") == ja, "display name is stored beside the device name")
     a.post("/api/contacts/alias", ok=False, conv=ja, alias="x" * 61)
     a.post("/api/contacts/alias", ok=False, conv=key, alias="Kanal")
+    # no standby
+    if os.name == "nt":
+        def requests(): return subprocess.run(["powercfg", "/requests"], capture_output=True).stdout.decode("cp850", "replace").lower().count("meshcore-node.exe")
+        check(requests() == 0, "standby is allowed by default")
+        a.post("/api/settings", keep_awake=True)
+        n = requests(); print("     power requests:", n)
+        check(n >= 1 and a.up()["meta"]["settings"]["keep_awake"], "standby is prevented")
+        a.post("/api/settings", name="Anna")
+        check(requests() == n, "other settings leave it on")
+        a.p.terminate(); a.p.wait(); time.sleep(1)
+        check(requests() == 0, "request ends with the program")
+        a.start()
+        check(requests() == n, "standby is prevented again after a restart")
+        a.post("/api/settings", keep_awake=False)
+        check(requests() == 0, "standby is allowed again")
+        until(lambda: any(l["up"] for l in a.up()["links"]), "link up again")
+    else:
+        a.post("/api/settings", ok=False, keep_awake=True)
+        a.post("/api/settings", keep_awake=False)
     # contacts by public key
     pk = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
     a.post("/api/contacts/add", key=" " + pk.upper()[:32] + " " + pk[32:], name="Von Hand", type=2)

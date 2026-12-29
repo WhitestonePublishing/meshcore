@@ -34,3 +34,28 @@ RNGClass::RNGClass() {}
 RNGClass::~RNGClass() {}
 void RNGClass::rand(uint8_t* data, size_t len) { osRandom(data, len); }
 RNGClass RNG;
+
+#ifdef _WIN32
+// Power requests end with the process, so nothing is left behind after a crash. "powercfg /requests" lists them.
+bool keepAwake(bool on) {
+  static HANDLE req = INVALID_HANDLE_VALUE;
+  if (!on) {
+    if (req != INVALID_HANDLE_VALUE) CloseHandle(req);
+    req = INVALID_HANDLE_VALUE;
+    return true;
+  }
+  if (req != INVALID_HANDLE_VALUE) return true;
+  static wchar_t reason[] = L"MeshCore Node empf\x00E4ngt und sendet Nachrichten";
+  REASON_CONTEXT c{};
+  c.Version = POWER_REQUEST_CONTEXT_VERSION;
+  c.Flags = POWER_REQUEST_CONTEXT_SIMPLE_STRING;
+  c.Reason.SimpleReasonString = reason;
+  req = PowerCreateRequest(&c);
+  if (req == INVALID_HANDLE_VALUE || req == NULL) { req = INVALID_HANDLE_VALUE; return false; }
+  if (!PowerSetRequest(req, PowerRequestSystemRequired)) { keepAwake(false); return false; }
+  PowerSetRequest(req, PowerRequestExecutionRequired);    // additionally needed on PCs with Modern Standby, fails elsewhere
+  return true;
+}
+#else
+bool keepAwake(bool on) { return !on; }
+#endif

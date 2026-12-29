@@ -217,11 +217,13 @@ dialog h2 { margin-bottom: 12px; }
 <li><strong>LoRa-Funk:</strong> Wähle den Anschluss deines Geräts mit KISS-Modem-Firmware. Frequenz, Bandbreite und Spreizfaktor müssen im ganzen Netz gleich sein.</li>
 <li><strong>Höchste Sendezeit:</strong> Begrenzt, wie viel Prozent einer Stunde gesendet wird. Im voreingestellten europäischen Band sind höchstens 10 % üblich. Für die Einhaltung der Funkregeln bist du als Betreiber verantwortlich.</li>
 <li><strong>Netzwerk:</strong> Nodes im selben Netzwerk finden sich von selbst. Feste Gegenstellen verbinden entfernte Nodes, zum Beispiel über VPN.</li>
+<li><strong>Standby verhindern:</strong> Hält den PC wach, solange MeshCore Node läuft, damit Empfang und Weiterleitungen nicht abreißen. Der Bildschirm darf sich weiter ausschalten. Zuklappen, Netzschalter und „Energie sparen“ im Startmenü wirken trotzdem. Soll ein Laptop zugeklappt weiterlaufen, stell in der Windows-Systemsteuerung unter „Energieoptionen“ beim Zuklappen „Nichts unternehmen“ ein. Im Akkubetrieb kann Windows das Wachhalten einschränken.</li>
 <li><strong>Repeater:</strong> Gibt Pakete anderer weiter und verbindet so LoRa und Netzwerk. Das belegt zusätzliche Sendezeit.</li></ul></section>
 
 <section id="h-err"><h2>Wenn etwas nicht klappt</h2>
 <ul><li><strong>„Gerät antwortet nicht“:</strong> Auf dem Gerät läuft nicht die KISS-Modem-Firmware, oder der falsche Anschluss ist gewählt.</li>
 <li><strong>„Wird von einem anderen Programm benutzt“:</strong> Schließe andere Programme, die auf den Anschluss zugreifen, etwa einen Flasher oder Terminals.</li>
+<li><strong>Lücken im Empfang:</strong> Der PC war vermutlich im Standby. Schalte unter „Einstellungen“ „Standby verhindern“ ein.</li>
 <li><strong>Keine Geräte sichtbar:</strong> Prüfe Antenne und Funkeinstellungen. Ankündigungen kommen oft nur alle paar Stunden.</li>
 <li><strong>Nodes im Netzwerk finden sich nicht:</strong> Erlaube MeshCore Node in der Windows-Firewall für private Netzwerke.</li></ul></section>
 
@@ -874,7 +876,7 @@ async function pageSet(root) {
   const c = S.meta.settings, L = c.lora, N = c.lan;
   const num = (v, min, max, step = 1) => h("input", { type: "number", value: String(v), min: String(min), max: String(max), step: String(step), required: true });
   const I = { name: h("input", { value: c.name, required: true }), adv: num(c.advert_hours ?? 0, 0, 168), lora: h("input", { type: "checkbox", checked: L.enabled }), port: h("select", {}), freq: num(L.freq_mhz, 150, 960, .001), bw: num(L.bw_khz, 7.8, 500, "any"), sf: num(L.sf, 5, 12), cr: num(L.cr, 5, 8), tx: num(L.tx_dbm, 0, 22), duty: num(L.duty_percent, .1, 100, .1),
-    lan: h("input", { type: "checkbox", checked: N.enabled }), lport: num(N.port, 1024, 65535), peers: h("input", { value: N.peers.join(", "), placeholder: "z. B. 10.8.0.2, buero.example:47360" }), rep: h("input", { type: "checkbox", checked: !!c.repeat }), hops: num(c.max_hops ?? 8, 1, 63) };
+    lan: h("input", { type: "checkbox", checked: N.enabled }), lport: num(N.port, 1024, 65535), peers: h("input", { value: N.peers.join(", "), placeholder: "z. B. 10.8.0.2, buero.example:47360" }), awake: h("input", { type: "checkbox", checked: !!c.keep_awake }), rep: h("input", { type: "checkbox", checked: !!c.repeat }), hops: num(c.max_hops ?? 8, 1, 63) };
   const ports = async () => {
     const cur = I.port.value || L.port, list = await api("ports");
     if (cur && !list.some(p => p.port === cur)) list.push({ port: cur, label: cur + " (nicht angeschlossen)" });
@@ -882,7 +884,7 @@ async function pageSet(root) {
     I.port.replaceChildren(opt("", list.length ? "Bitte auswählen" : "Kein Gerät gefunden", sel), ...list.map(p => opt(p.port, p.label + (p.seeed ? " (Seeed)" : ""), sel)));
   };
   const save = act(async () => {
-    await api("settings", { name: I.name.value, advert_hours: +I.adv.value, repeat: I.rep.checked, max_hops: +I.hops.value, position: S.position(),
+    await api("settings", { name: I.name.value, advert_hours: +I.adv.value, repeat: I.rep.checked, max_hops: +I.hops.value, position: S.position(), keep_awake: I.awake.checked,
       lora: { enabled: I.lora.checked, port: I.port.value, freq_mhz: +I.freq.value, bw_khz: +I.bw.value, sf: +I.sf.value, cr: +I.cr.value, tx_dbm: +I.tx.value, duty_percent: +I.duty.value },
       lan: { enabled: I.lan.checked, port: +I.lport.value, peers: I.peers.value.split(",").map(x => x.trim()).filter(Boolean) } });
     if (S.mailDirty) await S.mailDirty();      // this button is always in view, so it saves the mailbox as well
@@ -895,6 +897,8 @@ async function pageSet(root) {
       h("div", { class: "grid" }, F("Anschluss", I.port, true), F("Frequenz (MHz)", I.freq), F("Bandbreite (kHz)", I.bw), F("Spreizfaktor (SF)", I.sf), F("Coderate (5 bis 8)", I.cr), F("Sendeleistung (dBm)", I.tx), F("Höchste Sendezeit (%)", I.duty)),
       h("p", { class: "note" }, "Alle Geräte im Netz brauchen dieselbe Frequenz, Bandbreite und denselben Spreizfaktor."), h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: act(ports) }, "Anschlüsse neu suchen"))),
     h("section", { class: "panel" }, h("h2", {}, "Netzwerk"), h("p", {}, "Verbindet mehrere MeshCore Nodes ohne Funk."), h("div", { id: "st-lan" }), check(I.lan, "Im lokalen Netzwerk verbinden", "Nodes im selben Netzwerk finden sich von selbst."), h("div", { class: "grid" }, F("UDP-Port", I.lport), F("Feste Gegenstellen, zum Beispiel über VPN", I.peers, true))),
+    h("section", { class: "panel", id: "awake" }, h("h2", {}, "Standby"), check(I.awake, "Standby verhindern", "Der PC bleibt wach, solange MeshCore Node läuft. Der Bildschirm darf sich weiterhin ausschalten."),
+      h("p", { class: "note" }, "Verhindert nur den automatischen Standby. Klappst du den Laptop zu, drückst den Netzschalter oder wählst selbst „Energie sparen“, schläft er trotzdem ein.")),
     h("section", { class: "panel" }, h("h2", {}, "Repeater"), check(I.rep, "Pakete anderer weitergeben", "Verbindet so auch LoRa und Netzwerk. Belegt zusätzliche Sendezeit."), h("div", { class: "grid" }, F("Höchstens so viele Stationen", I.hops))),
     h("div", { class: "acts", style: "position:sticky;bottom:0;background:var(--bg);padding:14px 0;margin-bottom:-40px" }, h("button", { class: "btn go" }, "Einstellungen speichern"))))));
   drawLinks();
