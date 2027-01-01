@@ -17,7 +17,7 @@ void HostMesh::forEachContact(const std::function<void(const ContactInfo&)>& f) 
 bool HostMesh::sendAdvert(const std::string& name, bool flood) {
   auto pkt = selfAdvert(name);
   if (!pkt) return false;
-  if (flood) sendFlood(pkt); else sendZeroHop(pkt);
+  if (flood) sendFlood(pkt, 0, (uint8_t) path_hash_size); else sendZeroHop(pkt);
   return true;
 }
 

@@ -65,6 +65,7 @@ public:
 
   bool repeat = false;          // forward packets of others (acts as a repeater / LAN<->LoRa bridge)
   int max_hops = 8;
+  int path_hash_size = 1;       // bytes each repeater adds to the path of packets we send as flood (1..3)
   bool send_position = false;   // include lat/lon in our adverts, readable for everyone
   double lat = 0, lon = 0;
   float duty_cycle = 0.10f;
@@ -83,6 +84,8 @@ protected:
   float getAirtimeBudgetFactor() const override { return 1.0f / duty_cycle - 1.0f; }
   int calcRxDelay(float, uint32_t) const override { return 0; }
   bool allowPacketForward(const mesh::Packet* p) override { return repeat && (!p->isRouteFlood() || p->getPathHashCount() < max_hops); }
+  void sendFloodScoped(const ContactInfo&, mesh::Packet* p, uint32_t delay_millis = 0) override { sendFlood(p, delay_millis, (uint8_t) path_hash_size); }
+  void sendFloodScoped(const mesh::GroupChannel&, mesh::Packet* p, uint32_t delay_millis = 0) override { sendFlood(p, delay_millis, (uint8_t) path_hash_size); }
   bool shouldOverwriteWhenFull() const override { return true; }
   void logRx(mesh::Packet* p, int len, float) override { log("rx", p, len); }
   void logTx(mesh::Packet* p, int len) override { log("tx", p, len); }

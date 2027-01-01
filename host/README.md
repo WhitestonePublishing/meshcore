@@ -145,6 +145,11 @@ Die Tabelle lässt sich nach Zeit, Station, Kanal und Weg filtern und sortieren.
 PDF oder CSV (Semikolon, UTF-8 mit BOM), einzelne Nachrichten gehen als PDF mit allen Angaben. Beides entsteht in der Oberfläche
 (`ui/export.js`), ohne Internet. Emojis und nicht lateinische Schriften stehen im PDF als Bild und sind dort nicht durchsuchbar.
 
+## Kennung je Repeater (Default Path Hash Size)
+
+`lora.path_hash_size` (1, 2 oder 3, Standard 1) entspricht `path.hash.mode` 0 bis 2 der Firmware und gilt für alle selbst
+gesendeten Flood-Pakete. Repeater mit Firmware vor 1.14 leiten nur 1 Byte weiter, siehe [docs/faq.md](../docs/faq.md).
+
 ## Paketmonitor exportieren
 
 Das Programm behält die letzten 10.000 Pakete seit dem Start im Speicher. „Exportieren“ speichert sie als CSV oder als

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fstream>
 #include "Node.h"
 #include "base64.hpp"
@@ -90,7 +91,7 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
     _cfg = {
       {"name", "PC-" + _pubkey.substr(0, 4)},
       {"lan", { {"enabled", true}, {"port", 47360}, {"peers", json::array()} }},
-      {"lora", { {"enabled", false}, {"port", ""}, {"freq_mhz", 869.618}, {"bw_khz", 62.5}, {"sf", 8}, {"cr", 8}, {"tx_dbm", 22}, {"duty_percent", 10} }},
+      {"lora", { {"enabled", false}, {"port", ""}, {"freq_mhz", 869.618}, {"bw_khz", 62.5}, {"sf", 8}, {"cr", 8}, {"tx_dbm", 22}, {"duty_percent", 10}, {"path_hash_size", 1} }},
       {"repeat", false}, {"max_hops", 8}, {"advert_hours", 0},
       {"channels", json::array({ { {"name", "Public"}, {"secret", "8b3387e9c5cdea6ac9e5edbaa115cd7200000000000000000000000000000000"} } })},
       {"rules", json::array()}
@@ -226,6 +227,7 @@ void Node::applySettings() {
   _radio.setLinks(std::move(links));
 
   _mesh->duty_cycle = (float) (lora.value("duty_percent", 10.0) / 100.0);
+  _mesh->path_hash_size = std::clamp(lora.value("path_hash_size", 1), 1, 3);
   _mesh->repeat = _cfg.value("repeat", false);
   _mesh->max_hops = _cfg.value("max_hops", 8);
   _next_advert = millis() + 60000;
@@ -644,6 +646,9 @@ void Node::saveSettings(const json& q) {
     d["cr"] = (int) num(s, "cr", d.value("cr", 8), 5, 8, "Die Coderate");
     d["tx_dbm"] = (int) num(s, "tx_dbm", d.value("tx_dbm", 22), 0, 22, "Die Sendeleistung");
     d["duty_percent"] = num(s, "duty_percent", d.value("duty_percent", 10.0), 0.1, 100, "Die Sendezeit");
+    double size = num(s, "path_hash_size", d.value("path_hash_size", 1), 1, 3, "Die Kennungslänge");
+    if (size != (int) size) throw UserError("Die Kennungslänge muss 1, 2 oder 3 Byte sein");
+    d["path_hash_size"] = (int) size;
   }
   c["repeat"] = flag(q, "repeat", c.value("repeat", false));
   c["max_hops"] = (int) num(q, "max_hops", c.value("max_hops", 8), 1, 63, "Die Zahl der Stationen");
@@ -680,11 +685,15 @@ void Node::saveSettings(const json& q) {
   }
   c["keep_awake"] = flag(q, "keep_awake", c.value("keep_awake", false));
   if (!keepAwake(c["keep_awake"])) throw UserError("Standby lässt sich auf diesem System nicht verhindern");
-  bool links = c["lan"] != _cfg["lan"] || c["lora"] != _cfg["lora"];
+  json radio = c["lora"], radio_before = _cfg["lora"];       // the path hash size needs no reconnect
+  radio.erase("path_hash_size");
+  radio_before.erase("path_hash_size");
+  bool links = c["lan"] != _cfg["lan"] || radio != radio_before;
   _cfg = c;
   save();
   if (links) applySettings();
   applyPosition();
+  _mesh->path_hash_size = _cfg["lora"].value("path_hash_size", 1);
   _mesh->repeat = _cfg["repeat"];
   _mesh->max_hops = _cfg["max_hops"];
   _meta_rev = ++_rev;

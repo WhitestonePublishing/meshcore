@@ -2,6 +2,9 @@
 
 Neue Einträge legt `python host/tools/release.py` an. Die oberste Nummer ist die Programmversion.
 
+## 1.10.0 (2027-01-01)
+- Im LoRa-Funk lässt sich die Länge der Repeater-Kennungen im Weg einstellen (Default Path Hash Size): 1, 2 oder 3 Byte.
+
 ## 1.9.1 (2026-12-29)
 - Der Dateiname des Programms enthält die Versionsnummer, zum Beispiel meshcore-hub-1.9.1.exe.
 

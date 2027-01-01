@@ -284,6 +284,18 @@ try:
     own = next(x for x in a.get("/api/packets?all=1")["packets"] if x["dir"] == "tx" and "Paketliste" in bytes.fromhex(x.get("plain", "")).decode("latin1"))
     check(own["channel"] == next(x["conv"] for x in a.up()["meta"]["channels"] if x["name"] == "Public"), "own channel message is readable")
     check("raw" not in p["packets"][0], "display list stays small")
+    # path hash size of our own flood packets: top two bits of the path length byte
+    size = lambda x: (bytes.fromhex(x["raw"])[1] >> 6) + 1
+    check(size(own) == 1, "path hash size is 1 byte by default")
+    for bad in (0, 4, 1.5): a.post("/api/settings", ok=False, lora={"path_hash_size": bad})
+    received = a.up()["links"][0]["received"]
+    for n in (2, 3, 1):
+        a.post("/api/settings", lora={"path_hash_size": n})
+        a.post("/api/send", to="Public", text=f"Kennung {n}"); time.sleep(1.1); a.post("/api/advert")
+        def sent(type): return next((x for x in a.get("/api/packets?all=1")["packets"] if x["dir"] == "tx" and x["type"] == type and x["route"] == "FLOOD"), None)
+        until(lambda: sent("GRP_TXT") and sent("ADVERT") and size(sent("GRP_TXT")) == size(sent("ADVERT")) == n, f"messages and adverts use {n} byte")
+        until(lambda: b.msg(f"Kennung {n}"), "and arrive")
+    check(a.up()["links"][0]["received"] >= received > 0, "changing it does not reconnect the links")
     v = a.get("/api/version")["version"]
     check(("## " + v + " (") in a.raw("GET", "/changelog.md")[1] and subprocess.run(CMD + ["--version"], capture_output=True, text=True).stdout.strip() == v, "program version " + v)
     # data of the former name
@@ -365,6 +377,17 @@ try:
             check(h["path"] == [b.up()["meta"]["public_key"][:2 * len(bytes.fromhex(h["path"][0]))]] and h["link"] == "LAN", "route names the repeater")
             h = next(x["heard"] for x in b.up()["meta"]["contacts"] if x["name"] == "Anna")
             check(h["path"] == [] and h["snr"] == 6.25 and h["link"] == "LoRa", "direct neighbour with signal")
+            a.post("/api/settings", lora={"path_hash_size": 3})
+            a.post("/api/send", to="Public", text="drei Byte")
+            m = until(lambda: c3.msg("drei Byte"), "the bridge forwards 3 byte paths")
+            check(m["path"] == [b.up()["meta"]["public_key"][:6]] and m["hops"] == 1, "and adds 3 bytes of its key")
+            time.sleep(1.1); c3.post("/api/advert")
+            clara = until(lambda: a.contact("Clara"), "Anna hears Clara")
+            for text in ("sucht den Weg", "kennt den Weg"):
+                a.post("/api/send", to=clara, text=text)
+                until(lambda: a.msg(text, status="delivered"), "delivered: " + text)
+            sent = next(x for x in a.get("/api/packets?all=1")["packets"] if x["dir"] == "tx" and x["type"] == "TXT")
+            check(sent["route"] == "DIRECT" and sent["hops"] == 1 and bytes.fromhex(sent["raw"])[1] == 0x81, "learned route keeps 3 byte entries")
     finally: c3.p.kill()
 
     b.p.terminate(); b.p.wait()
