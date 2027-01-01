@@ -118,6 +118,9 @@ python host/tools/release.py major "Grundlegende Änderung"
 
 Der GitHub-Workflow schlägt fehl, wenn das Programm geändert, die Version aber nicht weitergezählt wurde.
 
+Nach erfolgreichen Tests auf `main` veröffentlicht der Workflow jede neue Version als GitHub-Release `hub-vX.Y.Z`. Die Seite
+<https://whitestone-publishing.com/meshcore-hub.html> übernimmt sie von dort automatisch.
+
 ## Aufbau
 
 | Pfad | Inhalt |

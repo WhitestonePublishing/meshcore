@@ -81,3 +81,27 @@ jobs:
         with:
           name: wio-tracker-l1-kiss-modem
           path: WioTrackerL1-KISS-Modem.uf2
+
+  # Every new version becomes a release. The website whitestone-publishing.com picks it up from there.
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [version, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: hub-release
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: meshcore-hub-windows
+          path: dist
+      - name: Publish the version unless it exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(python3 host/tools/release.py)
+          test -f "dist/meshcore-hub-$V.exe"
+          if gh release view "hub-v$V" >/dev/null 2>&1; then echo "Version $V is already published"; exit 0; fi
+          awk '/^## /{n++} n==1 && !/^## /' host/CHANGELOG.md > notes.md
+          gh release create "hub-v$V" "dist/meshcore-hub-$V.exe" --target "$GITHUB_SHA" --title "MeshCore Hub $V" --notes-file notes.md --latest
