@@ -70,6 +70,9 @@ thead th, .num { overflow-wrap: normal; }
 #log tbody th { white-space: nowrap; }
 #log td.t { font-size: 16px; white-space: pre-wrap; }
 #book td, #book th { overflow-wrap: break-word; }
+#reptab { min-width: 1020px; table-layout: fixed; } #reptab td, #reptab th { overflow-wrap: break-word; }
+.conf { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px 18px; margin: 0 0 8px; } .conf dt { font-size: 13.5px; }
+.ractions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .way { margin: 2px 0 0; padding-left: 20px; } .leg { margin-bottom: 8px; } .leg > * { display: block; }
 .ok { color: var(--good); font-weight: 600; } .err { color: var(--bad); font-weight: 600; } .wt { color: var(--wait); font-weight: 600; }
 .compose { flex: none; display: grid; grid-template-columns: 230px minmax(0, 1fr) auto auto; gap: 10px; align-items: end; padding: 12px 20px 16px; background: var(--tint); }
 .compose label, label.f { display: block; font-size: 14px; color: var(--soft); }
@@ -211,6 +214,15 @@ dialog h2 { margin-bottom: 12px; }
 <li><strong>Anzeigename:</strong> Unter „Details“ gibst du einem Kontakt einen eigenen Namen. Er steht in allen Listen und auf der Karte zusätzlich zum Gerätenamen. Er gilt nur auf diesem PC, das Gerät und andere erfahren ihn nicht. In Kanälen erscheint er, wenn der Absendername zu genau einem Kontakt passt. Das ist kein Beweis, dass die Nachricht wirklich von ihm stammt.</li>
 <li><strong>Weg verwerfen:</strong> Hilft, wenn Nachrichten an einen Kontakt nicht mehr ankommen. Die nächste Nachricht sucht einen neuen Weg.</li></ul></section>
 
+<section id="h-rep"><h2>Repeater</h2>
+<p>Die Seite listet alle Repeater auf, die in letzter Zeit ein Lebenszeichen gegeben haben: eine Ankündigung, ein weitergegebenes Paket oder eine Antwort. Voreingestellt sind drei Tage, weil sich Repeater oft nur alle zwei Tage im ganzen Netz ankündigen.</p>
+<ul><li><strong>Nachbarn suchen:</strong> Fragt alle Repeater in direkter Reichweite. Sie antworten innerhalb weniger Sekunden, auch solche, die du noch nicht kennst. Den Namen liefert dann „Abfragen“.</li>
+<li><strong>Abfragen:</strong> Holt Konfiguration, Weg und Empfangsstärke. Das Programm meldet sich dabei ohne Passwort als Gast an. Was ein Repeater verrät, legt sein Betreiber fest. Name, Betreiber, Uhr, Regionen und ob er Pakete weitergibt, sind öffentlich. Gäste sehen auch Firmware und Zustand. Ältere Firmware beantwortet nur einen Teil der Fragen.</li>
+<li><strong>Als Administrator:</strong> Frequenz, Sendeleistung und die übrigen Einstellungen gibt ein Repeater nur mit seinem Administratorpasswort heraus. Das Programm liest sie nur und ändert nichts. Das Passwort wird nicht gespeichert, der Repeater merkt sich aber deinen Knoten.</li>
+<li><strong>Weg zu dir:</strong> Die Stationen zwischen dem Repeater und dir, in der Reihenfolge, in der ein Paket sie durchläuft.</li>
+<li><strong>Empfangsstärke:</strong> Bei direkter Reichweite, wie gut du den Repeater empfängst und er dich. Bei weiter entfernten misst jede Station auf dem Weg, wie gut sie die vorherige hört. Diese Werte kommen erst mit einer Abfrage. Der SNR ist der Abstand zum Rauschen, je höher, desto besser.</li></ul>
+<p>Jede Abfrage belegt Sendezeit auf dem ganzen Weg. Frag entfernte Repeater deshalb nicht öfter als nötig. Repeater beantworten nur wenige öffentliche Anfragen in drei Minuten, egal von wem sie kommen. Bleibt eine Antwort aus, versuch es später noch einmal.</p></section>
+
 <section id="h-pkt"><h2>Pakete</h2>
 <p>Der Paketmonitor zeigt die letzten 200 Funk- und Netzwerkpakete, auch fremde und verschlüsselte. Er hilft bei der Fehlersuche: Siehst du hier empfangene Pakete, funktioniert die Verbindung.</p>
 <p>„Exportieren“ speichert alle Pakete seit dem Programmstart als Excel- oder CSV-Datei im Download-Ordner, höchstens die letzten 10.000. Beim Beenden des Programms geht diese Liste verloren. Die Datei enthält zu jedem Paket alles, was sich ablesen lässt, je nach Typ sind einzelne Spalten leer:</p>
@@ -271,7 +283,7 @@ function h(tag, attrs, ...kids) {
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false && x !== ""));
 function s(tag, attrs) { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
 const S = { rev: 0, msgs: new Map(), meta: null, links: [], air: 0, page: "log", filter: "all", q: "", sort: "time", desc: true, range: "all", from: "", until: "", station: "", way: "", panel: false, to: "", draft: "", limit: 300, fresh: new Set(), node: null, age: 7, max: 40, online: true };
-const PAGES = [["log", "Funkbuch"], ["net", "Netz"], ["fwd", "Weiterleitungen"], ["book", "Kanäle und Kontakte"], ["pkt", "Pakete"], ["set", "Einstellungen"], ["help", "Hilfe"]];
+const PAGES = [["log", "Funkbuch"], ["net", "Netz"], ["fwd", "Weiterleitungen"], ["book", "Kanäle und Kontakte"], ["rep", "Repeater"], ["pkt", "Pakete"], ["set", "Einstellungen"], ["help", "Hilfe"]];
 const TYPES = { 1: "Person", 2: "Repeater", 3: "Raum", 4: "Sensor" };
 const bytes = t => new TextEncoder().encode(t).length;
 const two = n => String(n).padStart(2, "0");
@@ -400,6 +412,7 @@ async function doPoll() {
   if (first) drawPage(); else if (u.meta || u.messages.length || wasOff) refresh();
   if (S.page === "set") drawLinks();
   if (S.page === "pkt") drawPackets();
+  if (S.page === "rep") drawRep();
   seen();
   if (S.page === "log") drawBar();
   drawTop();
@@ -427,7 +440,7 @@ function go(page, f) { S.page = page; S.fresh.clear(); if (f) S.filter = f; S.li
 function drawPage() {
   if (!S.meta) return;
   for (const k in shown) if (k !== "nav" && k !== "stat") delete shown[k];
-  ({ log: pageLog, net: pageNet, fwd: pageFwd, book: pageBook, pkt: pagePkt, set: pageSet, help: pageHelp })[S.page]($("#main"));
+  ({ log: pageLog, net: pageNet, fwd: pageFwd, book: pageBook, rep: pageRep, pkt: pagePkt, set: pageSet, help: pageHelp })[S.page]($("#main"));
 }
 const advert = act(async () => { await api("advert", { flood: true }); toast("Ankündigung gesendet"); });
 
@@ -844,6 +857,129 @@ const contactAdd = act(async () => {
     h("h3", { style: "margin:26px 0 8px" }, "Deine Daten zum Weitergeben"), h("p", { class: "note", style: "margin:0 0 6px" }, "Öffentlicher Schlüssel"), h("div", { class: "box" }, S.meta.public_key), h("div", { class: "acts", style: "margin-top:8px" }, copyBtn(S.meta.public_key, "Schlüssel kopieren")),
     h("p", { class: "note", style: "margin:16px 0 6px" }, "Kontakt-Link"), h("div", { class: "box" }, card), h("div", { class: "acts", style: "margin-top:8px" }, copyBtn(card, "Link kopieren")));
 });
+
+// ---- Repeaters ----
+const REP = { q: "", age: 3, sort: "seen", desc: true, data: null };       // kept while the window is open
+const AGES = { 1: "den letzten 24 Stunden", 3: "den letzten 3 Tagen", 7: "den letzten 7 Tagen", 36500: "der ganzen Zeit" };
+const dB = x => de(x) + " dB";
+// The stations between the repeater and us, in the order a packet to us passes them. The newest source counts.
+function repWay(r) {
+  const k = r.trace && (r.trace.path.length - 1) / 2, hd = r.c.heard;
+  if (r.trace && r.trace.time >= (hd?.time || 0)) return r.trace.path.slice(k + 1);
+  return hd?.path || (r.rx ? [] : r.trace?.path.slice(k + 1));
+}
+const repName = x => resolve(x).name;
+// How well the repeater itself is received by the next station towards us. That station is us if it is in direct reach.
+function repSignal(r) {
+  const k = r.trace && (r.trace.path.length - 1) / 2, way = r.way, out = [];
+  if (way && !way.length) {
+    if (r.rx) out.push(["Du empfängst ihn mit", r.rx.snr === undefined ? "über Netzwerk" : "SNR " + dB(r.rx.snr) + ", RSSI " + de(r.rx.rssi, 0) + " dBm", r.rx.time]);
+    if (r.tx) out.push(["Er empfängt dich mit", "SNR " + dB(r.tx.snr), r.tx.time]);
+    return { value: r.rx?.snr, lines: out };
+  }
+  const fits = r.trace && way && k === way.length && way.every((x, i) => resolve(x).id === resolve(r.trace.path[k + 1 + i]).id);
+  if (fits) for (let i = k + 1; i < r.trace.snr.length; i++) out.push([(i < r.trace.path.length ? repName(r.trace.path[i]) + " empfängt " : "Du empfängst ") + (i - k - 1 ? repName(r.trace.path[i - 1]) : "ihn") + " mit", r.trace.snr[i] === null ? "über Netzwerk" : "SNR " + dB(r.trace.snr[i]), r.trace.time]);
+  else if (way) {
+    const hd = r.c.heard;
+    out.push([repName(way[0]) + " empfängt ihn mit", "noch nicht gemessen"]);
+    if (hd) out.push(["Du empfängst " + repName(way[way.length - 1]) + " mit", hd.snr === undefined ? "über Netzwerk" : "SNR " + dB(hd.snr) + ", RSSI " + de(hd.rssi, 0) + " dBm", hd.time]);
+  }
+  if (r.rx?.snr !== undefined) out.push(["Du empfängst ihn direkt mit", "SNR " + dB(r.rx.snr) + ", RSSI " + de(r.rx.rssi, 0) + " dBm", r.rx.time]);
+  return { value: fits ? r.trace.snr[k + 1] ?? undefined : undefined, lines: out };
+}
+function duration(s) { return s < 3600 ? plural(Math.round(s / 60), "Minute", "Minuten") : s < 172800 ? plural(Math.round(s / 3600), "Stunde", "Stunden") : Math.round(s / 86400) + " Tage"; }
+function repConfig(r) {
+  const c = r.config, s = c.settings || {}, L = S.meta.settings.lora, out = [], add = (a, b) => b !== undefined && b !== "" && out.push([a, b]), num = (x, d = 2) => de(+x, d), on = x => x === "on" ? "an" : "aus";
+  const [f, bw, sf, cr] = (s.radio || "").split(",");
+  if (cr) add("Funk", num(f, 3) + " MHz, " + num(bw) + " kHz, SF" + sf + ", CR" + cr);
+  else if (r.rx?.link === "LoRa") add("Funk", num(L.freq_mhz, 3) + " MHz, " + num(L.bw_khz) + " kHz, SF" + L.sf + " (wie dein Modem)");
+  if (s.tx) add("Sendeleistung", s.tx + " dBm");
+  if (s.dutycycle) add("Höchste Sendezeit", num(parseFloat(s.dutycycle), 1) + " %");
+  if (s.repeat || c.forwards !== undefined) add("Weitergabe", s.repeat ? on(s.repeat) : c.forwards ? "an" : "aus");
+  if (s["flood.max"]) add("Reichweite", "höchstens " + plural(+s["flood.max"], "Station", "Stationen"));
+  if (s["path.hash.mode"]) add("Eigene Kennung", +s["path.hash.mode"] + 1 + " Byte");
+  if (s["loop.detect"]) add("Schleifenschutz", { off: "aus", minimal: "gering", moderate: "mittel", strict: "streng" }[s["loop.detect"]] || s["loop.detect"]);
+  if (s["flood.advert.interval"]) add("Ankündigung", (+s["flood.advert.interval"] ? "alle " + s["flood.advert.interval"] + " Std. im Netz" : "nicht im Netz") + ", " + (+s["advert.interval"] ? "alle " + s["advert.interval"] + " Min. in der Nähe" : "nicht in der Nähe"));
+  if (s.txdelay) add("Verzögerung", "Flood " + num(s.txdelay) + ", Direct " + num(s["direct.txdelay"] || 0) + ", Empfang " + num(s.rxdelay || 0));
+  if (c.regions) add("Regionen", c.regions.split(",").map(x => x === "*" ? "alle ohne Region" : x).join(", "));
+  add("Brücke", c.bridge || undefined);
+  const pos = +s.lat || +s.lon ? [+s.lat, +s.lon] : r.c.pos;
+  if (pos) add("Position", h("a", { href: `https://www.openstreetmap.org/?mlat=${pos[0]}&mlon=${pos[1]}#map=14/${pos[0]}/${pos[1]}`, target: "_blank", rel: "noopener noreferrer" }, pos.map(x => de(x, 5)).join(" / ")));
+  if (c.version) add("Firmware", c.version + (c.build ? " vom " + c.build : ""));
+  add("Gerät", c.board);
+  if (c.owner) add("Betreiber", h("span", { style: "white-space:pre-line" }, c.owner));
+  if (c.clock !== undefined) add("Uhr", Math.abs(c.clock) < 60 ? "geht richtig" : h("span", { class: "wt" }, "geht " + duration(Math.abs(c.clock)) + (c.clock > 0 ? " vor" : " nach")));
+  if (c.status) add("Zustand", [c.status.battery_mv && "Akku " + num(c.status.battery_mv / 1000) + " V", "läuft seit " + duration(c.status.uptime), "Grundrauschen " + c.status.noise + " dBm"].filter(Boolean).join(", "));
+  return out;
+}
+const ROLES = { admin: "Als Administrator gelesen.", read: "Mit Leserecht gelesen.", guest: "Als Gast gelesen. Weitere Einstellungen sehen nur Administratoren.", none: "Nur öffentliche Angaben. Weitere sehen nur angemeldete Benutzer." };
+// Sort keys; undefined always goes to the end, whatever the direction.
+const REPSORT = { name: ["Repeater", r => r.c.alias || r.c.name], seen: ["Zuletzt gehört", r => r.seen || undefined, true], way: ["Weg zu dir", r => r.way?.length], signal: ["Empfangsstärke", r => r.sig.value, true] };
+function pageRep(root) {
+  const L = { style: "display:flex;gap:8px;align-items:center" };
+  root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "page", id: "rep", style: "max-width:1500px" },
+    h("div", { class: "title", style: "margin-bottom:12px" }, h("div", {}, h("h1", {}, "Repeater"), h("p", { class: "soft", id: "r-count", role: "status" })), h("button", { class: "btn", id: "r-search", onclick: act(async () => { await api("repeaters/search", {}); await drawRep(); }) }, "Nachbarn suchen"), h("button", { class: "btn go", id: "r-all", onclick: repAll }, "Alle abfragen"), h("button", { class: "btn bad", id: "r-stop", hidden: true, onclick: act(async () => { await api("repeaters/stop", {}); await drawRep(); }) }, "Abfrage beenden")),
+    h("div", { style: "display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px" },
+      h("label", L, "Suche", h("input", { id: "r-q", type: "search", style: "width:230px", value: REP.q, placeholder: "Name oder Anzeigename", autocomplete: "off", spellcheck: false, oninput: e => { REP.q = e.target.value; showRep(); } })),
+      h("label", L, "Gehört in", h("select", { id: "r-age", style: "width:auto", onchange: e => { REP.age = +e.target.value; showRep(); } }, Object.entries(AGES).map(([v, t]) => opt(v, t, String(REP.age)))))),
+    h("div", { id: "reps" }))));
+  showRep();
+  drawRep();
+}
+async function drawRep() {
+  let d; try { d = await api("repeaters"); } catch { return; }
+  REP.data = d;
+  if ($("#rep")) showRep();
+}
+function repView() {
+  const q = REP.q.trim().toLowerCase(), now = Date.now() / 1000, by = REPSORT[REP.sort][1], sign = REP.desc ? -1 : 1, cmp = (a, b) => typeof a === "number" ? a - b : collator.compare(a, b);
+  const list = (REP.data?.repeaters || []).map(r => ({ ...r, c: find(r.conv) })).filter(r => r.c);
+  for (const r of list) { r.way = repWay(r); r.sig = repSignal(r); }
+  return { all: list.length, list: list.filter(r => (now - r.seen < REP.age * 86400 || r.state) && (!q || (r.c.name + "\n" + (r.c.alias || "")).toLowerCase().includes(q))).map(r => [by(r), r]).sort(([a, x], [b, y]) => (a === undefined) - (b === undefined) || (a === undefined ? 0 : sign * cmp(a, b)) || collator.compare(x.c.name, y.c.name)).map(x => x[1]) };
+}
+function repSort(k) {
+  if (REP.sort === k) REP.desc = !REP.desc; else { REP.sort = k; REP.desc = !!REPSORT[k][2]; }
+  showRep();
+  $("#r-by-" + k).focus();
+}
+function showRep() {
+  const d = REP.data, box = $("#reps");
+  if (!d) return;
+  const { all, list } = repView(), busyNow = d.queue > 0, silent = all - list.length, find1 = d.search;
+  const count = [plural(list.length, "Repeater", "Repeater") + (REP.q.trim() ? " gefunden" : REP.age > 999 ? " bekannt" : " in " + AGES[REP.age] + " erreichbar"), silent > 0 && plural(silent, "weiterer ist", "weitere sind") + " ausgeblendet", find1.running ? "Suche läuft, bisher " + plural(find1.found, "Nachbar", "Nachbarn") : find1.time && Date.now() / 1000 - find1.time < 120 ? "Suche beendet, " + plural(find1.found, "Nachbar", "Nachbarn") + " gefunden" : "", busyNow && "Abfrage läuft, noch " + plural(d.queue, "Repeater", "Repeater")].filter(Boolean).join(". ") + ".";
+  if ($("#r-count").textContent !== count) $("#r-count").textContent = count;
+  $("#r-stop").hidden = !busyNow; $("#r-all").hidden = busyNow; $("#r-all").disabled = !list.length; $("#r-search").disabled = find1.running;
+  if (!changed("reps", box, [list, REP.sort, REP.desc, S.meta.contacts.map(c => [c.conv, c.name, c.alias, c.type]), S.meta.settings.lora, Math.floor(Date.now() / 60000)])) return;
+  if (!list.length) return put(box, h("p", { class: "soft", style: "padding:14px 0" }, all ? "Kein Repeater passt zu dieser Auswahl." : "Noch kein Repeater gehört. Repeater erscheinen von selbst, sobald sie sich ankündigen. „Nachbarn suchen“ fragt die in direkter Reichweite sofort."));
+  const head = ([k, [t]], w) => h("th", { scope: "col", style: "width:" + w + "%", "aria-sort": REP.sort === k ? (REP.desc ? "descending" : "ascending") : "none" }, h("button", { class: "plain sort", id: "r-by-" + k, title: "Nach " + t + " sortieren", onclick: () => repSort(k) }, t, h("span", { "aria-hidden": "true" }, REP.sort === k ? (REP.desc ? " ▼" : " ▲") : " ↕")));
+  const W = [18, 11, 15, 20], E = Object.entries(REPSORT);
+  const config = r => {
+    const rows = repConfig(r), t = r.config_time;
+    return [rows.length > 0 && h("dl", { class: "conf" }, rows.map(([a, b]) => h("div", {}, h("dt", {}, a), h("dd", {}, b)))),
+      r.state === "error" && h("p", { class: "err" }, r.error), r.state === "ok" && r.error && h("p", { class: "wt" }, r.error),
+      h("p", { class: "soft", style: "font-size:14px" }, t ? [ROLES[r.config.role], "Abgefragt " + ago(t) + "."].filter(Boolean).join(" ") : "Noch nicht abgefragt.")];
+  };
+  const acts = r => r.state === "wait" ? h("span", { class: "wt" }, "Wartet auf die Abfrage") : r.state === "run" ? h("span", { class: "wt" }, "Abfrage läuft: " + (r.step || "beginnt")) :
+    [h("button", { class: "btn small", "aria-label": full(r.c) + " abfragen", onclick: act(async () => { await api("repeaters/query", { convs: [r.conv] }); await drawRep(); }) }, "Abfragen"), h("button", { class: "btn small", "aria-label": full(r.c) + " als Administrator abfragen", onclick: () => repAdmin(r) }, "Als Administrator")];
+  put(box, h("table", { id: "reptab" }, h("thead", {}, h("tr", {}, E.map((e, i) => head(e, W[i])), h("th", { scope: "col" }, "Konfiguration"))),
+    h("tbody", {}, list.map(r => h("tr", {}, h("th", { scope: "row" }, h("button", { class: "plain", title: "Details", onclick: () => contactDialog(r.c) }, r.c.alias || r.c.name), r.c.alias && h("div", { class: "soft", style: "font-weight:400" }, r.c.name), h("div", { class: "soft", style: "font-weight:400;font-size:14px" }, "Kennung " + r.conv.slice(2, 8)), h("div", { class: "ractions" }, acts(r))),
+      h("td", { class: "soft" }, ago(r.seen)),
+      h("td", {}, !r.way ? h("span", { class: "soft" }, "unbekannt") : !r.way.length ? "direkt" : [h("div", {}, "über " + plural(r.way.length, "Repeater", "Repeater")), h("ol", { class: "way" }, r.way.map(x => h("li", {}, repName(x))))]),
+      h("td", {}, r.sig.lines.length ? r.sig.lines.map(([a, b, t]) => h("div", { class: "leg" }, h("span", { class: "soft" }, a), h("strong", { class: "num" }, b), t && Date.now() / 1000 - t > 5400 && h("span", { class: "soft" }, ago(t)))) : h("span", { class: "soft" }, "noch nicht gemessen")),
+      h("td", {}, config(r)))))));
+}
+const repAll = () => {
+  const list = repView().list.filter(r => !r.state || r.state === "ok" || r.state === "error");
+  dialog("Alle abfragen", h("p", {}, plural(list.length, "Repeater wird", "Repeater werden") + " nacheinander nach Konfiguration, Weg und Empfangsstärke gefragt."), h("p", { class: "note" }, "Das dauert je Repeater etwa eine halbe Minute, bei Administratorzugang ein bis zwei Minuten. Die Anfragen und Antworten belegen auch bei den Repeatern dazwischen Sendezeit. Du kannst jederzeit abbrechen."),
+    h("div", { class: "acts" }, h("button", { class: "btn go", onclick: act(async () => { await api("repeaters/query", { convs: list.map(r => r.conv) }); close(); await drawRep(); }) }, "Abfrage starten"), cancel("Abbrechen")));
+};
+function repAdmin(r) {
+  const pw = h("input", { type: "password", id: "r-pw", required: true, maxlength: "15", autocomplete: "off" });
+  dialog("Als Administrator abfragen", h("form", { onsubmit: act(async () => { await api("repeaters/query", { convs: [r.conv], password: pw.value }); close(); await drawRep(); }) },
+    h("p", { style: "margin-bottom:14px" }, "Funkeinstellungen, Sendeleistung und weitere Werte von " + full(r.c) + " gibt der Repeater nur mit seinem Administratorpasswort heraus."), F("Administratorpasswort des Repeaters", pw),
+    h("p", { class: "note" }, "Das Passwort geht verschlüsselt an den Repeater und wird hier nicht gespeichert. Der Repeater merkt sich deinen Knoten als Administrator, deshalb genügt danach „Abfragen“. Das Programm liest nur und ändert keine Einstellungen."),
+    h("div", { class: "acts" }, h("button", { class: "btn go" }, "Abfragen"), cancel("Abbrechen"))));
+}
 
 // ---- Forwarding ----
 const SRC = { any: "Alle Nachrichten", contacts: "Direktnachrichten", channels: "Alle Kanäle" };

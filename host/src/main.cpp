@@ -118,6 +118,7 @@ static void serve(httplib::Server& s, Node& node, int port) {
   };
   get("/api/updates", [&](const Request& q) { return node.updates(strtoull(q.get_param_value("since").c_str(), nullptr, 10)); });
   get("/api/packets", [&](const Request& q) { return node.packets(q.has_param("all")); });
+  get("/api/repeaters", [&](const Request&) { return node.repeaters(); });
   get("/api/version", [](const Request&) { return json{ {"version", HUB_VERSION} }; });
   get("/api/ports", [](const Request&) { return SerialPort::list(); });
   get("/api/card", [&](const Request&) { return node.card(); });
@@ -131,6 +132,9 @@ static void serve(httplib::Server& s, Node& node, int port) {
   post("/api/contacts/remove", [&](const json& j) { node.removeContact(j); return json(); });
   post("/api/contacts/reset-path", [&](const json& j) { node.resetPath(j); return json(); });
   post("/api/contacts/alias", [&](const json& j) { node.setAlias(j); return json(); });
+  post("/api/repeaters/query", [&](const json& j) { node.queryRepeaters(j); return json(); });
+  post("/api/repeaters/search", [&](const json&) { node.searchRepeaters(); return json(); });
+  post("/api/repeaters/stop", [&](const json&) { node.stopRepeaters(); return json(); });
   post("/api/channels/remove", [&](const json& j) { node.removeChannel(j); return json(); });
   post("/api/rules/remove", [&](const json& j) { node.removeRule(j); return json(); });
   post("/api/mail/settings", [&](const json& j) { node.saveMail(j); return json(); });

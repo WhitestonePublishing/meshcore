@@ -38,7 +38,7 @@ target_compile_definitions(meshcore PUBLIC MAX_CONTACTS=1000 MAX_GROUP_CHANNELS=
 target_compile_options(meshcore PRIVATE -w)
 
 add_executable(meshcore-hub
-  src/main.cpp src/Node.cpp src/HostMesh.cpp src/HostRadio.cpp src/LanLink.cpp src/KissLink.cpp src/SerialPort.cpp src/Webhook.cpp src/Mailer.cpp src/TlsSocket.cpp ${UI_HEADER})
+  src/main.cpp src/Node.cpp src/HostMesh.cpp src/HostRadio.cpp src/LanLink.cpp src/KissLink.cpp src/SerialPort.cpp src/Webhook.cpp src/Mailer.cpp src/Repeaters.cpp src/TlsSocket.cpp ${UI_HEADER})
 target_include_directories(meshcore-hub PRIVATE src third_party ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(meshcore-hub PRIVATE meshcore)
 configure_file(cmake/version.h.in version.h)
@@ -62,9 +62,19 @@ else()
   endif()
 endif()
 
-option(MESHCORE_TESTS "Build the KISS modem simulator (not on Windows)" OFF)
+option(MESHCORE_TESTS "Build the simulators for KISS modem and repeater (not on Windows)" OFF)
 if(MESHCORE_TESTS AND NOT WIN32)
   add_executable(kiss-sim tests/kiss_sim.cpp ${CORE}/examples/kiss_modem/KissModem.cpp)
   target_include_directories(kiss-sim PRIVATE ${CORE}/examples/kiss_modem tests/mocks)
   target_link_libraries(kiss-sim PRIVATE meshcore)
+  # the real repeater firmware, built like for an RP2040 with replaced hardware
+  add_executable(repeater-sim tests/repeater_sim.cpp ${CORE}/examples/simple_repeater/MyMesh.cpp
+    ${CORE}/src/helpers/ClientACL.cpp ${CORE}/src/helpers/CommonCLI.cpp ${CORE}/src/helpers/CommonGpsPrefs.cpp ${CORE}/src/helpers/CommonRadioPrefs.cpp
+    ${CORE}/src/helpers/ConfigSerializer.cpp ${CORE}/src/helpers/DynamicConfigSerializer.cpp ${CORE}/src/helpers/IdentityStore.cpp
+    ${CORE}/src/helpers/RegionMap.cpp ${CORE}/src/helpers/TransportKeyStore.cpp src/HostRadio.cpp src/LanLink.cpp src/KissLink.cpp src/SerialPort.cpp)
+  target_include_directories(repeater-sim BEFORE PRIVATE tests/repeater_mocks)
+  target_include_directories(repeater-sim PRIVATE ${CORE}/examples/simple_repeater src third_party)
+  target_compile_definitions(repeater-sim PRIVATE RP2040_PLATFORM LORA_FREQ=869.618 LORA_BW=62.5 LORA_SF=8 LORA_CR=8 MAX_NEIGHBOURS=16 MAX_CLIENTS=16 ADMIN_PASSWORD="geheim" ADVERT_NAME="Repeater")
+  target_compile_options(repeater-sim PRIVATE -w)
+  target_link_libraries(repeater-sim PRIVATE meshcore Threads::Threads)
 endif()

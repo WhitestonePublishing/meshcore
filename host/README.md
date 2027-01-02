@@ -7,7 +7,7 @@ im Programm. Statt eines Funkchips nutzt er austauschbare Verbindungen:
 - **LoRa:** Ein Gerät mit KISS-Modem-Firmware am USB-Anschluss, etwa der Seeed Wio Tracker L1 (Pro).
 
 Die Oberfläche besteht aus dem Funkbuch (alle Nachrichten in einer Tabelle), einer Netzkarte, Weiterleitungen, Kanälen und
-Kontakten, Paketmonitor, Einstellungen und einer Hilfe, die alle Funktionen erklärt. Akzentfarbe und helle oder dunkle
+Kontakten, Repeatern, Paketmonitor, Einstellungen und einer Hilfe, die alle Funktionen erklärt. Akzentfarbe und helle oder dunkle
 Darstellung sind einstellbar.
 
 ## Starten
@@ -167,6 +167,16 @@ Schlüssel, meist eines. Die Karte ordnet sie bekannten Repeatern und Räumen zu
 sind einzelne Fehlzuordnungen möglich. Unter „Namen kürzen“ lassen sich Wortteile wie `DE-HE-` angeben, die die Karte
 weglässt (`hide_parts` in `config.json`). Eigene Anzeigenamen für Kontakte stehen dort unter `aliases`.
 
+## Repeater
+
+`src/Repeaters.*` sammelt, wie gut jeder Repeater gehört wird, und fragt ihn auf Wunsch ab: öffentliche Angaben (`ANON_REQ`), ein TRACE
+hin und zurück für die Empfangswerte jeder Strecke, Anmeldung als Gast und, wenn der Repeater diesen Node als Administrator kennt,
+die Einstellungen über `get …`. Es werden nie `set`-Befehle gesendet und keine Passwörter oder Schlüssel abgefragt. Die Ergebnisse
+stehen in `repeaters.json`. Schnittstelle: `GET /api/repeaters`, `POST /api/repeaters/query` (`{"convs":["c:…"],"password":"…"}`),
+`/search` und `/stop`.
+
+`python3 host/tests/repeaters.py build` prüft das unter Linux gegen die echte Repeater-Firmware (`repeater-sim`, `-DMESHCORE_TESTS=ON`).
+
 ## Standby
 
 „Standby verhindern“ in den Einstellungen hält den PC über eine Windows-Energieanforderung wach, solange das Programm läuft.
@@ -180,4 +190,4 @@ anderer Kartendienst lässt sich in `config.json` mit `tile_url` eintragen (`htt
 
 ## Noch nicht enthalten
 
-Anmeldung an Raum-Servern, Fernverwaltung von Repeatern, Telemetrie.
+Anmeldung an Raum-Servern, Ändern von Repeater-Einstellungen, Telemetrie.

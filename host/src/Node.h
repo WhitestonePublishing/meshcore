@@ -10,6 +10,7 @@
 #include <mutex>
 #include "HostMesh.h"
 #include "Mailer.h"
+#include "Repeaters.h"
 #include "Webhook.h"
 
 class Node {
@@ -32,6 +33,10 @@ public:
   void removeContact(const json& req);
   void resetPath(const json& req);
   void setAlias(const json& req);
+  json repeaters();
+  void queryRepeaters(const json& req);
+  void searchRepeaters();
+  void stopRepeaters();
   json saveRule(const json& req);
   void removeRule(const json& req);
   void markRead(const json& req);
@@ -48,6 +53,7 @@ private:
   void applyPosition();
   void save();                                   // config.json
   void saveContacts();
+  void saveRepeaters();
   void append(const Message& m);
   Message& addMessage(Message m);
   void touch(Message& m, const std::string& status);
@@ -80,6 +86,8 @@ private:
   json _cfg;
   HostRadio _radio;
   std::unique_ptr<HostMesh> _mesh;
+  std::unique_ptr<Repeaters> _repeaters;
+  unsigned long _repeaters_at = 0;
   std::string _pubkey;
   std::deque<Message> _msgs;
   std::list<Pending> _pending;
