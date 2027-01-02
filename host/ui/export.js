@@ -1,5 +1,5 @@
 "use strict";
-// Export of the radio log (PDF, CSV) and the packet monitor (CSV, Excel). Loaded on first use, works without internet.
+// Export of the radio log (PDF, CSV) and the packet monitor (CSV, Excel) and the repeaters (Excel). Loaded on first use, works without internet.
 // Shares the globals of index.html (S, name, resolve, ...).
 
 // ---- What is exported ----
@@ -182,25 +182,66 @@ async function exportPacketsCsv() {
   saveCsv([PKT.map(c => c[0]), ...(await packetRows()).map(r => r.map(cell))], "Paketmonitor_");
 }
 async function exportPacketsXlsx() {
-  const local = ms => (ms - new Date(ms).getTimezoneOffset() * 60000) / 864e5 + 25569;
+  const local = excelTime;
   const cell = v => typeof v !== "object" || v === null ? v : v.at !== undefined ? { v: local(v.at * 1000), s: 4 } : v.day ? { v: Math.floor(local(v.day)), s: 2 } : { v: local(v.clock) % 1, s: 3 };
-  download(await xlsx("Paketmonitor", PKT, (await packetRows()).map(r => r.map(cell))), "Paketmonitor_" + fileStamp() + ".xlsx");
+  download(await xlsx([["Paketmonitor", PKT, (await packetRows()).map(r => r.map(cell))]]), "Paketmonitor_" + fileStamp() + ".xlsx");
 }
 
-// ---- Excel: one sheet with a fixed header row and filters. An .xlsx file is a ZIP archive of XML files. ----
-function xlsx(title, cols, rows) {
+// ---- Repeaters: one row each, and a second sheet with every measured leg of the way ----
+const ACCESS = { admin: "Administrator", read: "Leserecht", guest: "Gast", none: "nur öffentliche Angaben" }, LOOP = { off: "aus", minimal: "gering", moderate: "mittel", strict: "streng" };
+const at = t => t ? { at: t } : undefined, number = x => x === undefined || x === "" || isNaN(parseFloat(x)) ? undefined : Math.round(parseFloat(x) * 1e6) / 1e6, yes = x => x === undefined ? undefined : x === true || x === "on" ? "an" : "aus";
+// The measured legs: first from us to the repeater, then back. A leg over the network has no signal.
+function repLegs(r) {
+  const p = r.trace?.path || [], k = (p.length - 1) / 2, n = i => i === k ? full(r.c) : withId(p[i]), me = S.meta.settings.name + " (dieser Knoten)";
+  return (r.trace?.snr || []).map((snr, i) => ({ r, number: i <= k ? i + 1 : i - k, back: i > k, from: i ? n(i - 1) : me, to: i < p.length ? n(i) : me, snr }));
+}
+// What only the repeater knows, and for its radio settings what follows from hearing it directly
+function repRadio(r) {
+  const [f, bw, sf, cr] = (r.config.settings?.radio || "").split(","), L = S.meta.settings.lora;
+  return cr ? { f, bw, sf, cr, from: "vom Repeater gelesen" } : r.rx?.link === "LoRa" ? { f: L.freq_mhz, bw: L.bw_khz, sf: L.sf, from: "wie eigenes Modem" } : {};
+}
+const set = k => r => number(r.config.settings?.[k]), state = (k, f = 1) => r => r.config.status?.[k] === undefined ? undefined : Math.round(r.config.status[k] * f * 1000) / 1000;
+const back = r => repLegs(r).filter(l => l.back), weakest = l => l.some(x => x.snr !== null) ? Math.min(...l.filter(x => x.snr !== null).map(x => x.snr)) : undefined;
+const spot = r => +r.config.settings?.lat || +r.config.settings?.lon ? [number(r.config.settings.lat), number(r.config.settings.lon)] : r.c.pos || [];
+const REPCOLS = [
+  ["Repeater", 28, r => r.c.name], ["Anzeigename", 22, r => r.c.alias], ["Kennung", 11, r => x0(r.conv.slice(2, 8))], ["Öffentlicher Schlüssel", 30, r => x0(r.conv.slice(2))], ["Zuletzt gehört", 21, r => at(r.seen)],
+  ["Stationen im Weg", 18, r => r.way?.length], ["Weg zu dir (Namen)", 40, r => r.way && (r.way.length ? r.way.map(repName).join(", ") : "direkt")], ["Weg zu dir (Kennungen)", 24, r => r.way && hops(r.way)], ["Zuletzt auf diesem Weg gehört", 30, r => at(r.c.heard?.time)], ["Verbindung", 14, r => links(r.c.heard?.link || r.rx?.link)],
+  ["Direkt: SNR bei dir (dB)", 25, r => r.rx?.snr], ["Direkt: RSSI bei dir (dBm)", 27, r => r.rx?.rssi], ["Direkt: gemessen", 21, r => r.rx?.snr === undefined ? undefined : at(r.rx.time)], ["Direkt: dein SNR beim Repeater (dB)", 35, r => r.tx?.snr], ["Direkt: dort gemessen", 23, r => at(r.tx?.time)],
+  ["Nächste Station zu dir", 32, r => back(r)[0]?.to], ["SNR bei nächster Station (dB)", 30, r => back(r)[0]?.snr], ["Schwächste Strecke zu dir, SNR (dB)", 35, r => weakest(back(r))], ["Schwächste Strecke zum Repeater, SNR (dB)", 42, r => weakest(repLegs(r).filter(l => !l.back))], ["Strecken gemessen", 21, r => at(r.trace?.time)],
+  ["Letzte Strecke zu dir: SNR (dB)", 31, r => r.c.heard?.snr], ["Letzte Strecke zu dir: RSSI (dBm)", 33, r => r.c.heard?.rssi],
+  ["Abgefragt", 21, r => at(r.config_time)], ["Zugriff", 25, r => ACCESS[r.config.role]], ["Einstellungen gelesen", 23, r => at(r.config.settings_time)], ["Letzte Meldung", 40, r => r.error],
+  ["Frequenz (MHz)", 16, r => number((+repRadio(r).f).toFixed(3))], ["Bandbreite (kHz)", 18, r => number(repRadio(r).bw)], ["Spreizfaktor", 14, r => number(repRadio(r).sf)], ["Coderate", 11, r => number(repRadio(r).cr)], ["Herkunft der Funkwerte", 24, r => repRadio(r).from],
+  ["Sendeleistung (dBm)", 21, set("tx")], ["Höchste Sendezeit (%)", 23, set("dutycycle")], ["Weitergabe", 13, r => yes(r.config.settings?.repeat ?? r.config.forwards)], ["Höchstens Stationen", 21, set("flood.max")], ["Eigene Kennung (Byte)", 23, r => r.config.settings?.["path.hash.mode"] === undefined ? undefined : +r.config.settings["path.hash.mode"] + 1], ["Schleifenschutz", 17, r => LOOP[r.config.settings?.["loop.detect"]] || r.config.settings?.["loop.detect"]],
+  ["Ankündigung im Netz (alle … Std., 0 = nie)", 41, set("flood.advert.interval")], ["Ankündigung in der Nähe (alle … Min., 0 = nie)", 45, set("advert.interval")], ["Verzögerung Flood", 20, set("txdelay")], ["Verzögerung Direct", 20, set("direct.txdelay")], ["Verzögerung Empfang", 21, set("rxdelay")],
+  ["Regionen", 24, r => r.config.regions?.split(",").map(x => x === "*" ? "alle ohne Region" : x).join(", ")], ["Brücke", 11, r => r.config.bridge || (r.config.bridge === "" ? "keine" : undefined)], ["Breitengrad", 13, r => spot(r)[0]], ["Längengrad", 13, r => spot(r)[1]],
+  ["Firmware", 14, r => r.config.version], ["Firmware vom", 16, r => r.config.build], ["Gerät", 26, r => r.config.board], ["Betreiber", 34, r => r.config.owner?.replace(/\s*\n\s*/g, ", ")], ["Abweichung der Uhr (s)", 24, r => r.config.clock],
+  ["Akku (V)", 11, state("battery_mv", .001)], ["Laufzeit (Std.)", 16, state("uptime", 1 / 3600)], ["Grundrauschen (dBm)", 21, state("noise")], ["Zuletzt empfangen: SNR (dB)", 28, state("last_snr")], ["Zuletzt empfangen: RSSI (dBm)", 30, state("last_rssi")],
+  ["Pakete empfangen", 19, state("received")], ["davon Flood", 13, state("received_flood")], ["davon Direct", 14, state("received_direct")], ["Pakete gesendet", 18, state("sent")], ["davon Flood gesendet", 22, state("sent_flood")], ["davon Direct gesendet", 23, state("sent_direct")],
+  ["Doppelte Flood", 16, state("double_flood")], ["Doppelte Direct", 17, state("double_direct")], ["Empfangsfehler", 16, state("errors")], ["Fehlerkennzeichen", 19, state("events")], ["Warteschlange", 15, state("queue")], ["Sendezeit gesamt (Min.)", 24, state("airtime", 1 / 60)], ["Empfangszeit gesamt (Min.)", 27, state("airtime_rx", 1 / 60)],
+];
+const LEGCOLS = [
+  ["Repeater", 28, l => full(l.r.c)], ["Richtung", 18, l => l.back ? "zu dir" : "zum Repeater"], ["Strecke", 10, l => l.number], ["Von", 38, l => l.from], ["Nach (misst den Empfang)", 38, l => l.to], ["SNR (dB)", 11, l => l.snr], ["Hinweis", 22, l => l.snr === null ? "über Netzwerk" : ""], ["Gemessen", 21, l => at(l.r.trace.time)],
+];
+async function exportRepeatersXlsx(list) {
+  const rows = (cols, items) => items.map(x => cols.map(c => c[2](x)).map(v => v && typeof v === "object" ? { v: excelTime(v.at * 1000), s: 4 } : v)), legs = list.flatMap(repLegs);
+  download(await xlsx([["Repeater", REPCOLS, rows(REPCOLS, list)], ["Teilstrecken", LEGCOLS, rows(LEGCOLS, legs)]]), "Repeater_" + fileStamp() + ".xlsx");
+}
+
+// ---- Excel: sheets with a fixed header row and filters. An .xlsx file is a ZIP archive of XML files. ----
+const excelTime = ms => (ms - new Date(ms).getTimezoneOffset() * 60000) / 864e5 + 25569;
+function xlsx(sheets) {       // [name, columns, rows]; names without spaces
   const esc = t => String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const col = c => (c > 25 ? String.fromCharCode(64 + Math.floor(c / 26)) : "") + String.fromCharCode(65 + c % 26), ref = (c, r) => col(c) + r, end = col(cols.length - 1), last = end + (rows.length + 1);
+  const col = c => (c > 25 ? String.fromCharCode(64 + Math.floor(c / 26)) : "") + String.fromCharCode(65 + c % 26), ref = (c, r) => col(c) + r;
   const text = (t, at, s) => `<c r="${at}"${s ? ` s="${s}"` : ""} t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`;
   const cell = (v, at) => v === undefined || v === null || v === "" ? "" : typeof v === "number" ? `<c r="${at}"><v>${v}</v></c>` : typeof v === "object" ? `<c r="${at}" s="${v.s}"><v>${v.v}</v></c>` : text(v, at);
   const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', M = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", O = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", R = "http://schemas.openxmlformats.org/package/2006/relationships", T = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
   return zip([
-    ["[Content_Types].xml", X + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${T}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`],
+    ["[Content_Types].xml", X + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/>${sheets.map((_, n) => `<Override PartName="/xl/worksheets/sheet${n + 1}.xml" ContentType="${T}worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`],
     ["_rels/.rels", X + `<Relationships xmlns="${R}"><Relationship Id="rId1" Type="${O}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ["xl/workbook.xml", X + `<workbook xmlns="${M}" xmlns:r="${O}"><sheets><sheet name="${esc(title)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${esc(title)}!$A$1:$${end}$${rows.length + 1}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">${esc(title)}!$1:$1</definedName></definedNames></workbook>`],
-    ["xl/_rels/workbook.xml.rels", X + `<Relationships xmlns="${R}"><Relationship Id="rId1" Type="${O}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/workbook.xml", X + `<workbook xmlns="${M}" xmlns:r="${O}"><sheets>${sheets.map((s, n) => `<sheet name="${esc(s[0])}" sheetId="${n + 1}" r:id="rId${n + 1}"/>`).join("")}</sheets><definedNames>${sheets.map((s, n) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${n}" hidden="1">${esc(s[0])}!$A$1:$${col(s[1].length - 1)}$${s[2].length + 1}</definedName>`).join("")}${sheets.map((s, n) => `<definedName name="_xlnm.Print_Titles" localSheetId="${n}">${esc(s[0])}!$1:$1</definedName>`).join("")}</definedNames></workbook>`],
+    ["xl/_rels/workbook.xml.rels", X + `<Relationships xmlns="${R}">${sheets.map((_, n) => `<Relationship Id="rId${n + 1}" Type="${O}/worksheet" Target="worksheets/sheet${n + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", X + `<styleSheet xmlns="${M}"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd\\.mm\\.yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss.000"/><numFmt numFmtId="166" formatCode="dd\\.mm\\.yyyy\\ hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
-    ["xl/worksheets/sheet1.xml", X + `<worksheet xmlns="${M}"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[1]}" customWidth="1"/>`).join("")}</cols><sheetData><row r="1">${cols.map((c, i) => text(c[0], ref(i, 1), 1)).join("")}</row>${rows.map((r, j) => `<row r="${j + 2}">${r.map((v, i) => cell(v, ref(i, j + 2))).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${last}"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>`],
+    ...sheets.map(([, cols, rows], n) => ["xl/worksheets/sheet" + (n + 1) + ".xml", X + `<worksheet xmlns="${M}"><dimension ref="A1:${ref(cols.length - 1, rows.length + 1)}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[1]}" customWidth="1"/>`).join("")}</cols><sheetData><row r="1">${cols.map((c, i) => text(c[0], ref(i, 1), 1)).join("")}</row>${rows.map((r, j) => `<row r="${j + 2}">${r.map((v, i) => cell(v, ref(i, j + 2))).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${ref(cols.length - 1, rows.length + 1)}"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>`]),
   ]);
 }
 // ZIP archive
