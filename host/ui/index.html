@@ -220,7 +220,8 @@ dialog h2 { margin-bottom: 12px; }
 <li><strong>Abfragen:</strong> Holt Konfiguration, Weg und Empfangsstärke. Das Programm meldet sich dabei ohne Passwort als Gast an. Was ein Repeater verrät, legt sein Betreiber fest. Name, Betreiber, Uhr, Regionen und ob er Pakete weitergibt, sind öffentlich. Gäste sehen auch Firmware und Zustand. Ältere Firmware beantwortet nur einen Teil der Fragen.</li>
 <li><strong>Als Administrator:</strong> Frequenz, Sendeleistung und die übrigen Einstellungen gibt ein Repeater nur mit seinem Administratorpasswort heraus. Das Programm liest sie nur und ändert nichts. Das Passwort wird nicht gespeichert, der Repeater merkt sich aber deinen Knoten.</li>
 <li><strong>Weg zu dir:</strong> Die Stationen zwischen dem Repeater und dir, in der Reihenfolge, in der ein Paket sie durchläuft.</li>
-<li><strong>Empfangsstärke:</strong> Bei direkter Reichweite, wie gut du den Repeater empfängst und er dich. Bei weiter entfernten misst jede Station auf dem Weg, wie gut sie die vorherige hört. Diese Werte kommen erst mit einer Abfrage. Der SNR ist der Abstand zum Rauschen, je höher, desto besser.</li></ul>
+<li><strong>Empfangsstärke:</strong> Bei direkter Reichweite, wie gut du den Repeater empfängst und er dich. Bei weiter entfernten misst jede Station auf dem Weg, wie gut sie die vorherige hört. Diese Werte kommen erst mit einer Abfrage. Der SNR ist der Abstand zum Rauschen, je höher, desto besser.</li>
+<li><strong>Exportieren:</strong> Speichert die Repeater als Excel-Datei im Download-Ordner, mit allen bekannten Angaben und einem zweiten Blatt für die Teilstrecken. Auch hier ist die Datei nur so vollständig wie die letzte Abfrage.</li></ul>
 <p>Jede Abfrage belegt Sendezeit auf dem ganzen Weg. Frag entfernte Repeater deshalb nicht öfter als nötig. Repeater beantworten nur wenige öffentliche Anfragen in drei Minuten, egal von wem sie kommen. Bleibt eine Antwort aus, versuch es später noch einmal.</p></section>
 
 <section id="h-pkt"><h2>Pakete</h2>
@@ -918,7 +919,7 @@ const REPSORT = { name: ["Repeater", r => r.c.alias || r.c.name], seen: ["Zuletz
 function pageRep(root) {
   const L = { style: "display:flex;gap:8px;align-items:center" };
   root.replaceChildren(h("div", { class: "scroll" }, h("div", { class: "page", id: "rep", style: "max-width:1500px" },
-    h("div", { class: "title", style: "margin-bottom:12px" }, h("div", {}, h("h1", {}, "Repeater"), h("p", { class: "soft", id: "r-count", role: "status" })), h("button", { class: "btn", id: "r-search", onclick: act(async () => { await api("repeaters/search", {}); await drawRep(); }) }, "Nachbarn suchen"), h("button", { class: "btn go", id: "r-all", onclick: repAll }, "Alle abfragen"), h("button", { class: "btn bad", id: "r-stop", hidden: true, onclick: act(async () => { await api("repeaters/stop", {}); await drawRep(); }) }, "Abfrage beenden")),
+    h("div", { class: "title", style: "margin-bottom:12px" }, h("div", {}, h("h1", {}, "Repeater"), h("p", { class: "soft", id: "r-count", role: "status" })), h("button", { class: "btn", id: "r-search", onclick: act(async () => { await api("repeaters/search", {}); await drawRep(); }) }, "Nachbarn suchen"), h("button", { class: "btn", id: "r-export", onclick: act(repExport) }, "Exportieren"), h("button", { class: "btn go", id: "r-all", onclick: repAll }, "Alle abfragen"), h("button", { class: "btn bad", id: "r-stop", hidden: true, onclick: act(async () => { await api("repeaters/stop", {}); await drawRep(); }) }, "Abfrage beenden")),
     h("div", { style: "display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px" },
       h("label", L, "Suche", h("input", { id: "r-q", type: "search", style: "width:230px", value: REP.q, placeholder: "Name oder Anzeigename", autocomplete: "off", spellcheck: false, oninput: e => { REP.q = e.target.value; showRep(); } })),
       h("label", L, "Gehört in", h("select", { id: "r-age", style: "width:auto", onchange: e => { REP.age = +e.target.value; showRep(); } }, Object.entries(AGES).map(([v, t]) => opt(v, t, String(REP.age)))))),
@@ -931,11 +932,11 @@ async function drawRep() {
   REP.data = d;
   if ($("#rep")) showRep();
 }
-function repView() {
+function repView(every) {     // every: without the filters
   const q = REP.q.trim().toLowerCase(), now = Date.now() / 1000, by = REPSORT[REP.sort][1], sign = REP.desc ? -1 : 1, cmp = (a, b) => typeof a === "number" ? a - b : collator.compare(a, b);
   const list = (REP.data?.repeaters || []).map(r => ({ ...r, c: find(r.conv) })).filter(r => r.c);
   for (const r of list) { r.way = repWay(r); r.sig = repSignal(r); }
-  return { all: list.length, list: list.filter(r => (now - r.seen < REP.age * 86400 || r.state) && (!q || (r.c.name + "\n" + (r.c.alias || "")).toLowerCase().includes(q))).map(r => [by(r), r]).sort(([a, x], [b, y]) => (a === undefined) - (b === undefined) || (a === undefined ? 0 : sign * cmp(a, b)) || collator.compare(x.c.name, y.c.name)).map(x => x[1]) };
+  return { all: list.length, list: list.filter(r => every || (now - r.seen < REP.age * 86400 || r.state) && (!q || (r.c.name + "\n" + (r.c.alias || "")).toLowerCase().includes(q))).map(r => [by(r), r]).sort(([a, x], [b, y]) => (a === undefined) - (b === undefined) || (a === undefined ? 0 : sign * cmp(a, b)) || collator.compare(x.c.name, y.c.name)).map(x => x[1]) };
 }
 function repSort(k) {
   if (REP.sort === k) REP.desc = !REP.desc; else { REP.sort = k; REP.desc = !!REPSORT[k][2]; }
@@ -967,6 +968,14 @@ function showRep() {
       h("td", {}, !r.way ? h("span", { class: "soft" }, "unbekannt") : !r.way.length ? "direkt" : [h("div", {}, "über " + plural(r.way.length, "Repeater", "Repeater")), h("ol", { class: "way" }, r.way.map(x => h("li", {}, repName(x))))]),
       h("td", {}, r.sig.lines.length ? r.sig.lines.map(([a, b, t]) => h("div", { class: "leg" }, h("span", { class: "soft" }, a), h("strong", { class: "num" }, b), t && Date.now() / 1000 - t > 5400 && h("span", { class: "soft" }, ago(t)))) : h("span", { class: "soft" }, "noch nicht gemessen")),
       h("td", {}, config(r)))))));
+}
+async function repExport() {
+  await drawRep();
+  const { all, list } = repView(), every = repView(true).list, one = h("button", { class: "btn go", disabled: !list.length }, all > list.length ? "Auswahl als Excel-Datei" : "Als Excel-Datei"), two = h("button", { class: "btn" }, "Alle " + all + " bekannten");
+  one.onclick = busy(one, async () => { await exportRepeatersXlsx(list); close(); });
+  two.onclick = busy(two, async () => { await exportRepeatersXlsx(every); close(); });
+  dialog("Repeater exportieren", h("p", {}, plural(list.length, "Repeater", "Repeater") + (all > list.length ? " in der aktuellen Auswahl, " + all + " insgesamt." : ".")), h("p", { class: "note" }, "Das erste Tabellenblatt enthält je Repeater eine Zeile mit Weg, Empfangsstärke, Konfiguration und Zustand, das zweite alle gemessenen Teilstrecken. Felder bleiben leer, solange ein Repeater nicht abgefragt wurde oder die Angabe nicht herausgibt. Passwörter sind nicht enthalten."),
+    h("div", { class: "acts" }, one, all > list.length && two, cancel("Abbrechen")));
 }
 const repAll = () => {
   const list = repView().list.filter(r => !r.state || r.state === "ok" || r.state === "error");

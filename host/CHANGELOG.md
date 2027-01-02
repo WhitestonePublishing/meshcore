@@ -2,6 +2,9 @@
 
 Neue Einträge legt `python host/tools/release.py` an. Die oberste Nummer ist die Programmversion.
 
+## 1.12.0 (2027-01-02)
+- Die Repeater lassen sich als Excel-Datei exportieren, mit allen bekannten Angaben zu Weg, Empfangsstärke, Konfiguration und Zustand und einem eigenen Blatt für die Teilstrecken.
+
 ## 1.11.0 (2027-01-02)
 - Neue Seite „Repeater“: alle erreichbaren Repeater mit Konfiguration, Weg und Empfangsstärke.
 - Repeater lassen sich abfragen, mit Administratorpasswort auch nach Funkeinstellungen und Sendeleistung. Das Programm liest nur und ändert nichts.

@@ -106,7 +106,7 @@ try:
     # two hops away, guests allowed
     x = query(r2)
     c = x["config"]
-    check(c["role"] == "guest" and c["version"].startswith("v1.") and c["status"]["battery_mv"] == 4012 and "settings" not in c, "guest sees version and state")
+    check(c["role"] == "guest" and c["version"].startswith("v1.") and c["status"]["battery_mv"] == 4012 and c["status"]["received"] >= c["status"]["received_flood"] > 0 and c["status"]["last_snr"] == 7.25 and "settings" not in c, "guest sees version and state")
     check(x["trace"]["path"] == [r1.key[:2], r2.key, r1.key[:2]] and x["trace"]["snr"] == [6.25, 7.25, -3.5, 6.25], "trace names the signal of each leg")
 
     # administrator

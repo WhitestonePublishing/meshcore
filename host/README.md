@@ -175,6 +175,9 @@ die Einstellungen über `get …`. Es werden nie `set`-Befehle gesendet und kein
 stehen in `repeaters.json`. Schnittstelle: `GET /api/repeaters`, `POST /api/repeaters/query` (`{"convs":["c:…"],"password":"…"}`),
 `/search` und `/stop`.
 
+„Exportieren“ schreibt alle Angaben in eine Excel-Datei mit den Blättern „Repeater“ und „Teilstrecken“. Die Spalten stehen in
+`ui/export.js` (`REPCOLS`, `LEGCOLS`).
+
 `python3 host/tests/repeaters.py build` prüft das unter Linux gegen die echte Repeater-Firmware (`repeater-sim`, `-DMESHCORE_TESTS=ON`).
 
 ## Standby

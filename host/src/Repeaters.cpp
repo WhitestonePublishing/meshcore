@@ -365,7 +365,10 @@ void Repeaters::onResponse(const std::string& key, const uint8_t* d, size_t len)
   } else if (kind == STATUS) {
     if (len < 4 + 24) return;
     d += 4;
-    e.config["status"] = { {"battery_mv", u16(d)}, {"noise", (int16_t) u16(d + 4)}, {"received", u32(d + 8)}, {"sent", u32(d + 12)}, {"airtime", u32(d + 16)}, {"uptime", u32(d + 20)} };
+    e.config["status"] = { {"battery_mv", u16(d)}, {"noise", (int16_t) u16(d + 4)}, {"received", u32(d + 8)}, {"sent", u32(d + 12)}, {"airtime", u32(d + 16)}, {"uptime", u32(d + 20)},
+                           {"queue", u16(d + 2)}, {"last_rssi", (int16_t) u16(d + 6)} };
+    if (len >= 4 + 56) e.config["status"].update({ {"sent_flood", u32(d + 24)}, {"sent_direct", u32(d + 28)}, {"received_flood", u32(d + 32)}, {"received_direct", u32(d + 36)},
+      {"events", u16(d + 40)}, {"last_snr", (int16_t) u16(d + 42) / 4.0f}, {"double_direct", u16(d + 44)}, {"double_flood", u16(d + 46)}, {"airtime_rx", u32(d + 48)}, {"errors", u32(d + 52)} });
   }
   done(true);
 }
