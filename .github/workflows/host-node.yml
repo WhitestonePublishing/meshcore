@@ -3,9 +3,9 @@ name: MeshCore Hub
 on:
   push:
     branches: [main]
-    paths: ['host/**', 'src/**', 'lib/ed25519/**', 'examples/kiss_modem/**', '.github/workflows/host-node.yml']
+    paths: ['host/**', 'src/**', 'lib/ed25519/**', 'examples/kiss_modem/**', 'examples/simple_repeater/**', '.github/workflows/host-node.yml']
   pull_request:
-    paths: ['host/**', 'src/**', 'lib/ed25519/**', 'examples/kiss_modem/**', '.github/workflows/host-node.yml']
+    paths: ['host/**', 'src/**', 'lib/ed25519/**', 'examples/kiss_modem/**', 'examples/simple_repeater/**', '.github/workflows/host-node.yml']
   workflow_dispatch:
 
 permissions:
@@ -67,6 +67,9 @@ jobs:
           build/kiss-sim /tmp/ma /tmp/mb &
           sleep 1
           python3 host/tests/integration.py build/meshcore-hub --kiss /tmp/ma /tmp/mb
+      - name: Test the repeater page against the repeater firmware
+        timeout-minutes: 15
+        run: python3 host/tests/repeaters.py build
 
   modem-firmware:
     runs-on: ubuntu-latest

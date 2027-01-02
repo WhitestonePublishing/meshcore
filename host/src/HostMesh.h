@@ -62,6 +62,11 @@ public:
   std::function<void(const PacketLog&)> on_packet;
   std::function<void()> on_contacts_changed;
   std::function<void(const uint8_t* pub_key, const Heard&)> on_heard;
+  std::function<void(const uint8_t* path, uint8_t path_len)> on_route;      // repeaters a received packet has passed
+  std::function<void(const uint8_t* pub_key, const uint8_t* data, size_t len)> on_response;
+  std::function<void(const uint8_t* pub_key, const char* text)> on_command_reply;
+  std::function<void(uint32_t tag, const std::vector<float>& snrs)> on_trace;
+  std::function<void(const uint8_t* data, size_t len)> on_control;
 
   bool repeat = false;          // forward packets of others (acts as a repeater / LAN<->LoRa bridge)
   int max_hops = 8;
@@ -79,6 +84,12 @@ public:
   void forEachContact(const std::function<void(const ContactInfo&)>& f);
   bool sendAdvert(const std::string& name, bool flood);
   std::string businessCard(const std::string& name);
+  bool sendNearby(const uint8_t* data, size_t len);       // control data, only for direct neighbours
+  bool sendTraceAlong(uint32_t tag, int hash_size, const std::vector<uint8_t>& path);     // hash_size: 1 or 2
+  static std::vector<std::string> pathHashes(const uint8_t* path, uint8_t path_len);
+  // The base covers slow LoRa hops behind a LAN bridge, where our own air time is ~0.
+  uint32_t calcFloodTimeoutMillisFor(uint32_t t) const override { return 5000 + 16 * t; }
+  uint32_t calcDirectTimeoutMillisFor(uint32_t t, uint8_t path_len) const override { return 4000 + (6 * t + 250) * ((path_len & 63) + 1); }
 
 protected:
   float getAirtimeBudgetFactor() const override { return 1.0f / duty_cycle - 1.0f; }
@@ -98,21 +109,19 @@ protected:
   void onMessageRecv(const ContactInfo& c, mesh::Packet* p, uint32_t ts, const char* text) override { contactText(c, p, ts, text); }
   void onSignedMessageRecv(const ContactInfo& c, mesh::Packet* p, uint32_t ts, const uint8_t* sender_prefix, const char* text) override;
   void onChannelMessageRecv(const mesh::GroupChannel& ch, mesh::Packet* p, uint32_t ts, const char* text) override;
-  void onCommandDataRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*) override {}
+  void onCommandDataRecv(const ContactInfo& c, mesh::Packet*, uint32_t, const char* text) override { on_command_reply(c.id.pub_key, text); }
+  void onTraceRecv(mesh::Packet*, uint32_t tag, uint32_t, uint8_t flags, const uint8_t* path_snrs, const uint8_t*, uint8_t path_len) override;
+  void onControlDataRecv(mesh::Packet* p) override { on_control(p->payload, p->payload_len); }
   // Remote commands from the mesh are deliberately not accepted on a PC.
   void onCLICommandRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*, char*) override {}
   uint8_t onContactRequest(const ContactInfo&, uint32_t, const uint8_t*, uint8_t, uint8_t*) override { return 0; }
-  void onContactResponse(const ContactInfo&, const uint8_t*, uint8_t) override {}
+  void onContactResponse(const ContactInfo& c, const uint8_t* data, uint8_t len) override { on_response(c.id.pub_key, data, len); }
   void onSendTimeout() override {}      // Node tracks every message on its own
-  // The base covers slow LoRa hops behind a LAN bridge, where our own air time is ~0.
-  uint32_t calcFloodTimeoutMillisFor(uint32_t t) const override { return 5000 + 16 * t; }
-  uint32_t calcDirectTimeoutMillisFor(uint32_t t, uint8_t path_len) const override { return 4000 + (6 * t + 250) * ((path_len & 63) + 1); }
 
 private:
   mesh::Packet* selfAdvert(const std::string& name) {
     return send_position ? createSelfAdvert(name.c_str(), lat, lon) : createSelfAdvert(name.c_str());
   }
-  static std::vector<std::string> pathHashes(const uint8_t* path, uint8_t path_len);
   void heard(const ContactInfo& c, const uint8_t* path, uint8_t path_len);
   void log(const char* dir, mesh::Packet* p, int len);
   void examine(PacketLog& e, const mesh::Packet* p);

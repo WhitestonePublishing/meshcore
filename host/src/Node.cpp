@@ -66,10 +66,26 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
   _mesh->on_contacts_changed = [this] { _contacts_dirty = true; _meta_rev = ++_rev; };
   _mesh->on_heard = [this](const uint8_t* key, const Heard& h) {
     _heard[toHex(key, 32)] = { h, _mesh->clock().getCurrentTime() };
+    _repeaters->onHeard(toHex(key, 32), h);
     _contacts_dirty = true;
     _meta_rev = ++_rev;
   };
   _mesh->on_packet = [this](const PacketLog& p) { _packets.push_back(p); if (_packets.size() > 10000) _packets.pop_front(); };
+
+  _repeaters = std::make_unique<Repeaters>(*_mesh, _radio);
+  _repeaters->heard = [this](const std::string& key, uint32_t& time) -> const Heard* {
+    auto h = _heard.find(key);
+    if (h == _heard.end()) return nullptr;
+    time = h->second.time;
+    return &h->second.how;
+  };
+  _repeaters->on_contact_changed = _mesh->on_contacts_changed;
+  _mesh->on_route = [this](const uint8_t* path, uint8_t len) { _repeaters->onRoute(path, len); };
+  _mesh->on_response = [this](const uint8_t* key, const uint8_t* data, size_t len) { _repeaters->onResponse(toHex(key, 32), data, len); };
+  _mesh->on_command_reply = [this](const uint8_t* key, const char* text) { _repeaters->onCommandReply(toHex(key, 32), text); };
+  _mesh->on_trace = [this](uint32_t tag, const std::vector<float>& snrs) { _repeaters->onTrace(tag, snrs); };
+  _mesh->on_control = [this](const uint8_t* data, size_t len) { _repeaters->onControl(data, len); };
+  _repeaters->load(readJson(dir / "repeaters.json"));
 
   json id = readJson(dir / "identity.json");
   mesh::LocalIdentity self;
@@ -185,9 +201,11 @@ Node::Node(const fs::path& dir, const fs::path& presets) : _dir(dir) {
 Node::~Node() {
   std::lock_guard<std::recursive_mutex> l(_m);
   try { if (_contacts_dirty) saveContacts(); } catch (...) {}
+  try { if (_repeaters->dirty) saveRepeaters(); } catch (...) {}
 }
 
 void Node::save() { writeJson(_dir / "config.json", _cfg); }
+void Node::saveRepeaters() { writeJson(_dir / "repeaters.json", _repeaters->save()); }
 
 static json heardJson(const Heard& h, uint32_t time) {
   json j = { {"path", h.path}, {"link", h.link}, {"time", time} };
@@ -268,6 +286,7 @@ void Node::loop() {
   }
 
   pumpMail();
+  _repeaters->loop();
 
   int hours = _cfg.value("advert_hours", 0);
   if (hours > 0 && (long) (now - _next_advert) >= 0 && _radio.anyUp()) {
@@ -277,6 +296,10 @@ void Node::loop() {
   if (_contacts_dirty && now - _contacts_at > 5000) {
     _contacts_at = now;
     saveContacts();
+  }
+  if (_repeaters->dirty && now - _repeaters_at > 30000) {      // changes with almost every packet
+    _repeaters_at = now;
+    saveRepeaters();
   }
 }
 
@@ -525,6 +548,38 @@ json Node::packets(bool all) {
            {"tx_air_ms", _mesh->getTotalAirTime()}, {"tx_budget_ms", _mesh->getRemainingTxBudget()} };
 }
 
+json Node::repeaters() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  return _repeaters->list();
+}
+
+void Node::queryRepeaters(const json& q) {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  if (!_radio.anyUp()) throw UserError("Keine Verbindung aktiv. Prüfe die Einstellungen unter Verbindungen.");
+  std::vector<std::string> keys;
+  if (q.contains("convs") && q["convs"].is_array()) for (auto& c : q["convs"]) {
+    std::string s = c.is_string() ? c.get<std::string>() : "";
+    if (!contact(s)) throw UserError("Unbekannter Repeater");
+    keys.push_back(s.substr(2));
+  }
+  if (keys.empty()) throw UserError("Bitte einen Repeater auswählen");
+  std::string pw = str(q, "password");
+  if (pw.size() > 15 || pw.find('\0') != std::string::npos) throw UserError("Passwörter von Repeatern haben höchstens 15 Zeichen");
+  if (!pw.empty() && keys.size() > 1) throw UserError("Ein Passwort gilt immer nur für einen Repeater");
+  _repeaters->query(keys, pw);
+}
+
+void Node::searchRepeaters() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  if (!_radio.anyUp()) throw UserError("Keine Verbindung aktiv. Prüfe die Einstellungen unter Verbindungen.");
+  _repeaters->discover();
+}
+
+void Node::stopRepeaters() {
+  std::lock_guard<std::recursive_mutex> l(_m);
+  _repeaters->stop();
+}
+
 json Node::send(const json& q) {
   std::lock_guard<std::recursive_mutex> l(_m);
   std::string to = str(q, "to");
@@ -754,6 +809,7 @@ void Node::removeContact(const json& q) {
   ContactInfo copy = *c;
   _mesh->removeContact(copy);
   _heard.erase(toHex(copy.id.pub_key, 32));
+  _repeaters->forget(toHex(copy.id.pub_key, 32));
   if (_cfg.contains("aliases") && _cfg["aliases"].is_object() && _cfg["aliases"].erase(toHex(copy.id.pub_key, 32))) save();
   saveContacts();
   _meta_rev = ++_rev;

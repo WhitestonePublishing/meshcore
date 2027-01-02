@@ -2,6 +2,11 @@
 
 Neue Einträge legt `python host/tools/release.py` an. Die oberste Nummer ist die Programmversion.
 
+## 1.11.0 (2027-01-02)
+- Neue Seite „Repeater“: alle erreichbaren Repeater mit Konfiguration, Weg und Empfangsstärke.
+- Repeater lassen sich abfragen, mit Administratorpasswort auch nach Funkeinstellungen und Sendeleistung. Das Programm liest nur und ändert nichts.
+- „Nachbarn suchen“ findet Repeater in direkter Reichweite, auch bisher unbekannte.
+
 ## 1.10.0 (2027-01-01)
 - Im LoRa-Funk lässt sich die Länge der Repeater-Kennungen im Weg einstellen (Default Path Hash Size): 1, 2 oder 3 Byte.
 

@@ -31,6 +31,26 @@ std::string HostMesh::businessCard(const std::string& name) {
   return "meshcore://" + toHex(buf, len);
 }
 
+bool HostMesh::sendNearby(const uint8_t* data, size_t len) {
+  auto pkt = createControlData(data, len);
+  if (!pkt) return false;
+  sendZeroHop(pkt);
+  return true;
+}
+
+bool HostMesh::sendTraceAlong(uint32_t tag, int hash_size, const std::vector<uint8_t>& path) {
+  auto pkt = createTrace(tag, 0, hash_size == 2 ? 1 : 0);
+  if (!pkt) return false;
+  sendDirect(pkt, path.data(), (uint8_t) path.size());
+  return true;
+}
+
+void HostMesh::onTraceRecv(mesh::Packet*, uint32_t tag, uint32_t, uint8_t flags, const uint8_t* path_snrs, const uint8_t*, uint8_t path_len) {
+  std::vector<float> s;
+  for (int i = 0; i < path_len >> (flags & 3); i++) s.push_back((int8_t) path_snrs[i] / 4.0f);
+  on_trace(tag, s);
+}
+
 void HostMesh::log(const char* dir, mesh::Packet* p, int len) {
   static const char* TYPES[16] = { "REQ", "RESPONSE", "TXT", "ACK", "ADVERT", "GRP_TXT", "GRP_DATA", "ANON_REQ",
                                    "PATH", "TRACE", "MULTIPART", "CONTROL", "?", "?", "?", "RAW" };
@@ -62,6 +82,7 @@ void HostMesh::log(const char* dir, mesh::Packet* p, int len) {
   e.hash.assign((const char*) hash, sizeof(hash));
   examine(e, p);
   on_packet(e);
+  if (rx && p->isRouteFlood() && e.hops > 0) on_route(p->path, p->path_len);
 }
 
 // Reads what the core does not report: repeated packets, our own ones, and whether an advert is genuine.

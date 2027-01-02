@@ -20,6 +20,11 @@ public:
   size_t print(char c) { return write((uint8_t) c); }
   size_t print(const char* s) { return write((const uint8_t*) s, strlen(s)); }
   size_t print(int v) { char t[16]; snprintf(t, sizeof(t), "%d", v); return print(t); }
+  size_t print(unsigned v) { char t[16]; snprintf(t, sizeof(t), "%u", v); return print(t); }
+  size_t print(int v, int) { return print(v); }             // only base 10 is used
+  size_t print(unsigned v, int) { return print(v); }
+  size_t print(double v, int digits) { char t[64]; snprintf(t, sizeof(t), "%.*f", digits, v); return print(t); }
+  template <class... A> size_t printf(const char* f, A... a) { char t[256]; snprintf(t, sizeof(t), f, a...); return print(t); }
   size_t println() { return print("\r\n"); }
   size_t println(const char* s) { return print(s) + println(); }
 };
